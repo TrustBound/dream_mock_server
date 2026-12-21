@@ -55,8 +55,8 @@ import dream_mock_server/internal/http/routes.{
 import gleam/erlang/process.{type Pid}
 import gleam/int.{to_string}
 import gleam/otp/actor.{type StartError, InitFailed}
-import gleam/result.{map}
-import mist.{bind, new}
+import gleam/result.{map, map_error, try}
+import mist.{type Builder, bind, new, with_tls}
 
 /// A running mock server. `start` and `start_with_config` return it, and
 /// `stop` stops the server.
@@ -117,6 +117,38 @@ pub opaque type ServerHandle {
 /// - `stop`
 pub fn start(port: Int) -> Result(ServerHandle, StartError) {
   start_server(port, BuiltInEndpoints)
+}
+
+/// Starts the built-in endpoints on localhost over TLS. A client can
+/// negotiate HTTP/2 or HTTP/1.1. Supply paths to a PEM certificate chain
+/// and private key. The client must trust the issuing authority.
+/// Stop the returned handle after the test, just as for `start`.
+///
+/// ### Start a secure mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/secure_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_mock_server/server.{type ServerHandle, start_with_tls}
+/// import gleam/otp/actor.{type StartError}
+///
+/// pub fn start_secure_mock(
+///   port: Int,
+///   certificate: String,
+///   key: String,
+/// ) -> Result(ServerHandle, StartError) {
+///   start_with_tls(port, certificate: certificate, key: key)
+/// }
+/// ```
+pub fn start_with_tls(
+  port: Int,
+  certificate certificate: String,
+  key key: String,
+) -> Result(ServerHandle, StartError) {
+  let builder = new(handle_request(BuiltInEndpoints, _))
+  use secure <- try(
+    apply_tls(fn() { with_tls(builder, certfile: certificate, keyfile: key) })
+    |> map_error(InitFailed),
+  )
+  start_listener(port, secure)
 }
 
 /// Starts the mock server with your own routes on a port.
@@ -234,10 +266,14 @@ pub fn stop(handle: ServerHandle) -> Nil {
 }
 
 fn start_server(port: Int, mode: Mode) -> Result(ServerHandle, StartError) {
+  start_listener(port, new(handle_request(mode, _)))
+}
+
+fn start_listener(port, builder) {
   case is_port_in_use(port) {
     True -> Error(port_in_use_error(port))
     False ->
-      new(handle_request(mode, _))
+      builder
       |> bind("localhost")
       |> mist.port(port)
       |> mist.start
@@ -258,3 +294,7 @@ fn is_port_in_use(port: Int) -> Bool
 
 @external(erlang, "dream_mock_server_ffi", "stop_supervisor")
 fn stop_supervisor(supervisor: Pid) -> Nil
+
+/// The transport raises when a PEM file cannot be opened.
+@external(erlang, "dream_mock_server_ffi", "apply_tls")
+fn apply_tls(configure: fn() -> Builder(a, b)) -> Result(Builder(a, b), String)

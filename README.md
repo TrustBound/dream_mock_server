@@ -23,6 +23,10 @@ Dream Mock Server gives your tests a real server that misbehaves on cue. Slow an
 
 ## Features
 
+For a TLS client, start the built-in endpoints with [`server.start_with_tls`](https://hexdocs.pm/dream_mock_server/3.0.0/dream_mock_server/server.html#start_with_tls). Give the client a trusted certificate authority for localhost. Cleartext clients can keep using `start`.
+
+The test suite runs each scenario twice, over HTTP/1.1 and over TLS with HTTP/2. Each request checks its negotiated protocol. Running the repository tests needs OpenSSL 3 or later on the command path to sign a temporary localhost certificate. The library itself does not call OpenSSL.
+
 ### Built-in endpoints
 
 Echo, status, redirect and encoding endpoints, ready when the server starts. [Read more](https://github.com/TrustBound/dream_mock_server/blob/main/docs/guides/endpoint-reference.md).

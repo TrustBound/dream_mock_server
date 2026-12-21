@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0] - Unreleased
 
+- Start a TLS listener with `server.start_with_tls` and negotiate HTTP/2 on localhost.
 - Rename the four compression functions. See the [migration table](releases/release-3.0.0.md#upgrading).
 - Close interrupted streams explicitly after the second chunk. Preserve the original OTP startup failure for supervisors.
 - Exercise HTTP routes and wire framing through the public server.

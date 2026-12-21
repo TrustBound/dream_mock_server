@@ -1,56 +1,51 @@
-//// HTTP requests and body checks for the Gherkin scenarios in
-//// `test/features/`. The requests use `gleam_httpc`, so each response keeps
-//// its headers and its body as bytes.
+//// Protocol-checked loopback requests for the same scenarios over clear
+//// HTTP/1.1 and HTTP/2 negotiated with ALPN. Preserve raw response bytes.
 
 import gleam/bit_array
 import gleam/dynamic/decode.{dynamic}
 import gleam/erlang/process.{new_subject, receive, spawn}
-import gleam/http.{Http, parse_method}
-import gleam/http/request.{
-  new, set_body, set_host, set_method, set_path, set_port, set_scheme,
-}
 import gleam/http/response.{type Response}
-import gleam/httpc.{send_bits}
 import gleam/int
 import gleam/json.{parse}
 import gleam/list.{filter, length, try_map}
-import gleam/result.{flatten, is_error, map_error, replace_error, try}
-import gleam/string.{inspect, split}
+import gleam/result.{flatten, is_error, replace_error}
+import gleam/string.{split}
 
-/// Sends a request with `method` (for example "GET" or "POST") and an empty
-/// body to `path` on the local server at `port`. Returns the response, or
-/// the error as text.
+pub type Protocol {
+  Http1
+  Http2
+}
+
+pub type Endpoint {
+  Clear(port: Int)
+  Secure(port: Int, certificate: String, key: String)
+}
+
+/// A fresh local certificate and key, usable only for this scenario.
+@external(erlang, "scenario_transport", "create_identity")
+pub fn create_identity(port: Int) -> Endpoint
+
+@external(erlang, "scenario_transport", "remove_identity")
+pub fn remove_identity(endpoint: Endpoint) -> Nil
+
+@external(erlang, "scenario_transport", "send")
 pub fn send(
-  port: Int,
+  endpoint: Endpoint,
   method: String,
   path: String,
-) -> Result(Response(BitArray), String) {
-  use method <- try(
-    parse_method(method)
-    |> replace_error("Unknown HTTP method: " <> method),
-  )
-  new()
-  |> set_scheme(Http)
-  |> set_host("localhost")
-  |> set_port(port)
-  |> set_path(path)
-  |> set_method(method)
-  |> set_body(<<>>)
-  |> send_bits
-  |> map_error(inspect)
-}
+) -> Result(Response(BitArray), String)
 
 /// Sends one GET request for each path in `paths`, each one from its own
 /// process, so that the requests run at the same time. Returns the
 /// responses in the order of `paths`, or the first error as text.
 pub fn send_concurrently(
-  port: Int,
+  endpoint: Endpoint,
   paths: List(String),
 ) -> Result(List(Response(BitArray)), String) {
   paths
   |> list.map(fn(path) {
     let reply = new_subject()
-    spawn(fn() { process.send(reply, send(port, "GET", path)) })
+    spawn(fn() { process.send(reply, send(endpoint, "GET", path)) })
     reply
   })
   |> try_map(fn(reply) {
