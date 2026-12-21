@@ -1,13 +1,14 @@
 import dream_mock_server/internal/message.{
-  Bytes, Request, RequestHead, Response, Stream,
+  Bytes, Request, RequestHead, Response, Stream, find_header, json_response,
+  stream_response, text_response, with_body,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request as test_request
+import fixtures/request.{create_request}
 import gleam/http.{Get, Post}
 import gleam/option.{Some}
-import gleam/yielder
+import gleam/yielder.{from_list}
 
 pub fn tests() -> TestSuite {
   describe("dream_mock_server/internal/message", [
@@ -27,7 +28,7 @@ fn with_body_tests() {
         ])
 
       // Act
-      let request = message.with_body(head, <<"hi":utf8>>)
+      let request = with_body(head, <<"hi":utf8>>)
 
       // Assert
       request
@@ -51,12 +52,12 @@ fn find_header_tests() {
     it("finds a header with a name in another case", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Get, "/"), headers: [
+        Request(..create_request(Get, "/"), headers: [
           #("Accept-Encoding", "gzip"),
         ])
 
       // Act
-      let value = message.find_header(request, "accept-encoding")
+      let value = find_header(request, "accept-encoding")
 
       // Assert
       value
@@ -66,10 +67,10 @@ fn find_header_tests() {
     }),
     it("returns Error(Nil) when the request has no such header", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
-      let value = message.find_header(request, "accept-encoding")
+      let value = find_header(request, "accept-encoding")
 
       // Assert
       value
@@ -87,7 +88,7 @@ fn response_tests() {
       let body = "hello"
 
       // Act
-      let response = message.text_response(201, body)
+      let response = text_response(201, body)
 
       // Assert
       response
@@ -104,7 +105,7 @@ fn response_tests() {
       let body = "{}"
 
       // Act
-      let response = message.json_response(200, body)
+      let response = json_response(200, body)
 
       // Assert
       response
@@ -118,10 +119,10 @@ fn response_tests() {
     }),
     it("stream_response sets the given content type", fn() {
       // Arrange
-      let chunks = yielder.from_list([<<"a":utf8>>])
+      let chunks = from_list([<<"a":utf8>>])
 
       // Act
-      let response = message.stream_response(200, chunks, "text/plain")
+      let response = stream_response(200, chunks, "text/plain")
 
       // Assert
       response

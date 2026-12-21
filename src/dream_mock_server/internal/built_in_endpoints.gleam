@@ -7,12 +7,22 @@
 //// entries, in the same order. An endpoint that is not in the table does
 //// not exist, and an endpoint in the table is on the page.
 
-import dream_mock_server/internal/api_endpoints
+import dream_mock_server/internal/api_endpoints.{
+  content_type, corrupted_gzip, deflate, delete, echo_accept_encoding, empty,
+  get, gzip, identity, json_endpoint, large, non_utf8_error, patch, post, put,
+  redirect_301, redirect_302, redirect_303, redirect_307, redirect_308,
+  redirect_absolute, redirect_chain, redirect_chain_2, slow, status, text,
+  unknown_encoding, uuid,
+}
 import dream_mock_server/internal/message.{type Request, type Response}
-import dream_mock_server/internal/stream_endpoints
-import gleam/http.{type Method}
-import gleam/list
-import gleam/string
+import dream_mock_server/internal/stream_endpoints.{
+  stream_binary, stream_burst, stream_deflate, stream_drop, stream_error,
+  stream_fast, stream_gzip, stream_huge, stream_json, stream_slow,
+  stream_unknown_encoding,
+}
+import gleam/http.{type Method, Delete, Get, Patch, Post, Put, method_to_string}
+import gleam/list.{map}
+import gleam/string.{join}
 
 /// One segment of the path pattern of an endpoint.
 pub type Segment {
@@ -81,14 +91,7 @@ pub fn group_title(group: Group) -> String {
 ///
 /// The path, such as `/status/:code`. No segments give `/`.
 pub fn path_pattern(pattern: List(Segment)) -> String {
-  "/" <> string.join(list.map(pattern, segment_text), "/")
-}
-
-fn segment_text(segment: Segment) -> String {
-  case segment {
-    Literal(name) -> name
-    Parameter(name) -> ":" <> name
-  }
+  "/" <> join(map(pattern, segment_text), "/")
 }
 
 /// Gives the request line of an endpoint, such as `GET /status/:code`.
@@ -101,9 +104,7 @@ fn segment_text(segment: Segment) -> String {
 ///
 /// The method and the path pattern, with one space between them.
 pub fn request_line(endpoint: BuiltInEndpoint) -> String {
-  http.method_to_string(endpoint.method)
-  <> " "
-  <> path_pattern(endpoint.pattern)
+  method_to_string(endpoint.method) <> " " <> path_pattern(endpoint.pattern)
 }
 
 /// The built-in endpoints, in the order of the route match and of the page.
@@ -115,283 +116,290 @@ pub fn table() -> List(BuiltInEndpoint) {
   [
     BuiltInEndpoint(
       InfoPage,
-      http.Get,
+      Get,
       [],
       "Text page that lists every built-in endpoint",
       ListEndpoints,
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("get")],
       "Path and query as JSON",
-      Answer(api_endpoints.get),
+      Answer(get),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Post,
+      Post,
       [Literal("post")],
       "Request body as JSON, with status 201",
-      Answer(api_endpoints.post),
+      Answer(post),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Post,
+      Post,
       [Literal("content-type")],
       "The Content-Type of the request as text",
-      Answer(api_endpoints.content_type),
+      Answer(content_type),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Put,
+      Put,
       [Literal("put")],
       "Request body as JSON",
-      Answer(api_endpoints.put),
+      Answer(put),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Patch,
+      Patch,
       [Literal("patch")],
       "Request body as JSON",
-      Answer(api_endpoints.patch),
+      Answer(patch),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Delete,
+      Delete,
       [Literal("delete")],
       "Path as JSON",
-      Answer(api_endpoints.delete),
+      Answer(delete),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("json")],
       "A fixed JSON object",
-      Answer(api_endpoints.json_endpoint),
+      Answer(json_endpoint),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("text")],
       "Hello, World! as text",
-      Answer(api_endpoints.text),
+      Answer(text),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("uuid")],
       "A fixed UUID as JSON",
-      Answer(api_endpoints.uuid),
+      Answer(uuid),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("status"), Parameter("code")],
       "Status code, with the code as JSON",
-      Answer(api_endpoints.status),
+      Answer(status),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("large")],
       "A text body of 1,140,000 bytes",
-      Answer(api_endpoints.large),
+      Answer(large),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("empty")],
       "An empty text body",
-      Answer(api_endpoints.empty),
+      Answer(empty),
     ),
     BuiltInEndpoint(
       NonStreaming,
-      http.Get,
+      Get,
       [Literal("slow")],
       "A short text after 5 seconds",
-      Answer(api_endpoints.slow),
+      Answer(slow),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("gzip")],
       "Hello, World! compressed with gzip",
-      Answer(api_endpoints.gzip),
+      Answer(gzip),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("deflate")],
       "Hello, World! compressed with deflate",
-      Answer(api_endpoints.deflate),
+      Answer(deflate),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("identity")],
       "Hello, World! with Content-Encoding: identity",
-      Answer(api_endpoints.identity),
+      Answer(identity),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("unknown-encoding")],
       "Text with Content-Encoding: br, not compressed",
-      Answer(api_endpoints.unknown_encoding),
+      Answer(unknown_encoding),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("corrupted-gzip")],
       "Content-Encoding: gzip with bytes that are not gzip",
-      Answer(api_endpoints.corrupted_gzip),
+      Answer(corrupted_gzip),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("echo-accept-encoding")],
       "The Accept-Encoding of the request as text",
-      Answer(api_endpoints.echo_accept_encoding),
+      Answer(echo_accept_encoding),
     ),
     BuiltInEndpoint(
       Compression,
-      http.Get,
+      Get,
       [Literal("non-utf8-error")],
       "Status 400 with a body that is not UTF-8",
-      Answer(api_endpoints.non_utf8_error),
+      Answer(non_utf8_error),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("301")],
       "Status 301 to /text",
-      Answer(api_endpoints.redirect_301),
+      Answer(redirect_301),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("302")],
       "Status 302 to /text",
-      Answer(api_endpoints.redirect_302),
+      Answer(redirect_302),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("303")],
       "Status 303 to /text",
-      Answer(api_endpoints.redirect_303),
+      Answer(redirect_303),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("307")],
       "Status 307 to /text",
-      Answer(api_endpoints.redirect_307),
+      Answer(redirect_307),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("308")],
       "Status 308 to /text",
-      Answer(api_endpoints.redirect_308),
+      Answer(redirect_308),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("chain")],
       "Status 302 to /redirect/chain/2",
-      Answer(api_endpoints.redirect_chain),
+      Answer(redirect_chain),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("chain"), Literal("2")],
       "Status 302 to /text",
-      Answer(api_endpoints.redirect_chain_2),
+      Answer(redirect_chain_2),
     ),
     BuiltInEndpoint(
       Redirect,
-      http.Get,
+      Get,
       [Literal("redirect"), Literal("absolute")],
       "Status 302 to /text as a full URL",
-      Answer(api_endpoints.redirect_absolute),
+      Answer(redirect_absolute),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("fast")],
       "10 chunks, one each 100 ms",
-      Answer(stream_endpoints.stream_fast),
+      Answer(stream_fast),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("slow")],
       "5 chunks, one each 2 s",
-      Answer(stream_endpoints.stream_slow),
+      Answer(stream_slow),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("burst")],
       "7 chunks with fixed, different delays (100-500 ms)",
-      Answer(stream_endpoints.stream_burst),
+      Answer(stream_burst),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("error")],
       "Status 500 first, then 3 chunks, one each 100 ms",
-      Answer(stream_endpoints.stream_error),
+      Answer(stream_error),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("huge")],
       "100 chunks, one each 10 ms",
-      Answer(stream_endpoints.stream_huge),
+      Answer(stream_huge),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("drop")],
       "2 chunks, then the server closes the connection",
-      Answer(stream_endpoints.stream_drop),
+      Answer(stream_drop),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("json")],
       "5 JSON objects, one on each line, one each 200 ms",
-      Answer(stream_endpoints.stream_json),
+      Answer(stream_json),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("binary")],
       "256 chunks of binary data, one each 10 ms",
-      Answer(stream_endpoints.stream_binary),
+      Answer(stream_binary),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("gzip")],
       "One gzip stream in 6 chunks",
-      Answer(stream_endpoints.stream_gzip),
+      Answer(stream_gzip),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("deflate")],
       "One deflate stream in 6 chunks",
-      Answer(stream_endpoints.stream_deflate),
+      Answer(stream_deflate),
     ),
     BuiltInEndpoint(
       Streaming,
-      http.Get,
+      Get,
       [Literal("stream"), Literal("unknown-encoding")],
       "5 chunks with Content-Encoding: br, not compressed",
-      Answer(stream_endpoints.stream_unknown_encoding),
+      Answer(stream_unknown_encoding),
     ),
   ]
+}
+
+fn segment_text(segment: Segment) -> String {
+  case segment {
+    Literal(name) -> name
+    Parameter(name) -> ":" <> name
+  }
 }

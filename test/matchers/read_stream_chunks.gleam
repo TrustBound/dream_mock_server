@@ -5,7 +5,7 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/option.{Some}
-import gleam/yielder
+import gleam/yielder.{to_list}
 
 /// Reads the whole `Stream` body of a response and gives its chunks in
 /// order. Fails when the body is not a `Stream`.
@@ -20,7 +20,7 @@ pub fn read_stream_chunks(
 
 fn read_body(body: Body) -> MatchResult(List(BitArray)) {
   case body {
-    Stream(chunks) -> MatchOk(yielder.to_list(chunks))
+    Stream(chunks) -> MatchOk(to_list(chunks))
     _not_a_stream -> not_a_stream_failure()
   }
 }

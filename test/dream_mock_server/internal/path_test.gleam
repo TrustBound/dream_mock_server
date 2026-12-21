@@ -1,4 +1,4 @@
-import dream_mock_server/internal/path
+import dream_mock_server/internal/path.{strip_extension}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -61,7 +61,7 @@ fn strip_extension_tests() {
       let segment = "text.json"
 
       // Act
-      let base = path.strip_extension(segment)
+      let base = strip_extension(segment)
 
       // Assert
       base
@@ -74,7 +74,7 @@ fn strip_extension_tests() {
       let segment = "text"
 
       // Act
-      let base = path.strip_extension(segment)
+      let base = strip_extension(segment)
 
       // Assert
       base
@@ -87,7 +87,7 @@ fn strip_extension_tests() {
       let segment = "a.b.c"
 
       // Act
-      let base = path.strip_extension(segment)
+      let base = strip_extension(segment)
 
       // Assert
       base

@@ -2,7 +2,7 @@
 ////
 //// The reader's tests of fetch_text: one test for each kind of failure.
 
-import dream_mock_server/server
+import dream_mock_server/server.{start, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -14,11 +14,11 @@ pub fn tests() -> TestSuite {
   describe("fetch_text failures", [
     it("reports an error status with its body", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_811)
+      let assert Ok(mock) = start(19_811)
 
       // Act
       let fetched = fetch_text("http://localhost:19811/status/503", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -28,11 +28,11 @@ pub fn tests() -> TestSuite {
     }),
     it("keeps an error body that is not text", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_812)
+      let assert Ok(mock) = start(19_812)
 
       // Act
       let fetched = fetch_text("http://localhost:19812/non-utf8-error", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -44,12 +44,12 @@ pub fn tests() -> TestSuite {
     }),
     it("gives up on a slow server", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_813)
+      let assert Ok(mock) = start(19_813)
 
       // Act
       // The server waits 5 seconds before it answers /slow
       let fetched = fetch_text("http://localhost:19813/slow", 1000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -60,8 +60,8 @@ pub fn tests() -> TestSuite {
     it("reports a server that is not there", fn() {
       // Arrange
       // Start and stop a server, so that nothing listens on the port
-      let assert Ok(mock) = server.start(19_814)
-      server.stop(mock)
+      let assert Ok(mock) = start(19_814)
+      stop(mock)
 
       // Act
       let fetched = fetch_text("http://localhost:19814/text", 2000)
@@ -74,11 +74,11 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses an encoding it cannot read", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_815)
+      let assert Ok(mock) = start(19_815)
 
       // Act
       let fetched = fetch_text("http://localhost:19815/unknown-encoding", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched

@@ -6,10 +6,10 @@
 //// the types of `dream_http_server`.
 
 import gleam/http.{type Method}
-import gleam/list
+import gleam/list.{find}
 import gleam/option.{type Option}
-import gleam/result
-import gleam/string
+import gleam/result.{map}
+import gleam/string.{lowercase}
 import gleam/yielder.{type Yielder}
 
 /// The parts of a request that the server knows before it reads the body.
@@ -90,10 +90,10 @@ pub fn with_body(head: RequestHead, body: BitArray) -> Request {
 /// `Ok` with the value of the first header with that name, or `Error(Nil)`
 /// when the request has no such header.
 pub fn find_header(request: Request, name: String) -> Result(String, Nil) {
-  let lowercase_name = string.lowercase(name)
+  let lowercase_name = lowercase(name)
   request.headers
-  |> list.find(fn(header) { string.lowercase(header.0) == lowercase_name })
-  |> result.map(fn(header) { header.1 })
+  |> find(fn(header) { lowercase(header.0) == lowercase_name })
+  |> map(fn(header) { header.1 })
 }
 
 /// Creates a text response with `content-type: text/plain; charset=utf-8`.

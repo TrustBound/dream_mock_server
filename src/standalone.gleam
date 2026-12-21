@@ -16,7 +16,7 @@
 //// The server listens on `http://localhost:3004/` until you stop it.
 //// `GET /` lists the endpoints.
 
-import dream_mock_server/internal/standalone_runner
+import dream_mock_server/internal/standalone_runner.{serve_forever}
 
 /// Starts the mock server with the built-in endpoints on `localhost:3004`.
 ///
@@ -42,5 +42,5 @@ import dream_mock_server/internal/standalone_runner
 /// }
 /// ```
 pub fn main() -> Nil {
-  standalone_runner.serve_forever(3004)
+  serve_forever(3004)
 }

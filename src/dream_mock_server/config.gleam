@@ -5,7 +5,7 @@
 //// this mode: the routes you give are the only ones.
 
 import gleam/http.{type Method}
-import gleam/option
+import gleam/option.{type Option}
 
 /// How a route path matches the request path.
 ///
@@ -68,7 +68,7 @@ pub type MockRoute {
   MockRoute(
     path: String,
     path_match: PathMatch,
-    method: option.Option(Method),
+    method: Option(Method),
     status: Int,
     body: String,
   )

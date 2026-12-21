@@ -15,14 +15,18 @@ import dream_mock_server/internal/standalone_runner_test
 import dream_mock_server/internal/stream_endpoints_test
 import dream_mock_server/views/api_view_test
 import dream_mock_server/views/index_view_test
-import dream_test/coverage
-import dream_test/reporters/bdd
+import dream_test/coverage.{json_path, minimum_percent, show_missing}
+import dream_test/reporters/bdd.{color}
 import dream_test/reporters/progress
-import dream_test/runner
+import dream_test/runner.{
+  default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
+}
 import features/mock_server_feature
 import guides/failures_test
 import guides/getting_started_test
-import guides/readers_tests_test
+import guides/readers_tests_test.{
+  failures, getting_started, run_the_server, stand_in,
+}
 import guides/run_the_server_test
 import guides/stand_in_test
 import server_test
@@ -55,23 +59,23 @@ pub fn main() {
     getting_started_test.tests(),
     failures_test.tests(),
     stand_in_test.tests(),
-    readers_tests_test.getting_started(),
-    readers_tests_test.failures(),
-    readers_tests_test.stand_in(),
-    readers_tests_test.run_the_server(),
+    getting_started(),
+    failures(),
+    stand_in(),
+    run_the_server(),
     run_the_server_test.tests(),
   ])
   // The streaming endpoints sleep between chunks: /stream/slow takes about
   // ten seconds to read.
-  |> runner.default_timeout_ms(30_000)
-  |> runner.progress_reporter(progress.new())
-  |> runner.results_reporters([bdd.new() |> bdd.color()])
+  |> default_timeout_ms(30_000)
+  |> progress_reporter(progress.new())
+  |> results_reporters([bdd.new() |> color()])
   |> runner.coverage(
     coverage.new()
-    |> coverage.show_missing()
-    |> coverage.minimum_percent(100.0)
-    |> coverage.json_path("build/coverage/coverage.json"),
+    |> show_missing()
+    |> minimum_percent(100.0)
+    |> json_path("build/coverage/coverage.json"),
   )
-  |> runner.exit_on_failure()
-  |> runner.run()
+  |> exit_on_failure()
+  |> run()
 }

@@ -1,8 +1,8 @@
 //// Doc comment: compression.gzip_compress
 
-import dream_mock_server/compression
+import dream_mock_server/compression.{gzip_compress}
 
 /// The text `Hello, World!` as one gzip body.
 pub fn gzip_body() -> BitArray {
-  compression.gzip_compress(<<"Hello, World!":utf8>>)
+  gzip_compress(<<"Hello, World!":utf8>>)
 }

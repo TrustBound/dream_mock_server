@@ -3,31 +3,27 @@
 //// Sends a JSON body with a POST request, to check against the echo
 //// endpoints.
 
-import gleam/http
-import gleam/http/request
-import gleam/httpc
-import gleam/json.{type Json}
-import gleam/result
-import gleam/string
+import gleam/http.{Post}
+import gleam/http/request.{set_body, set_header, set_method, to}
+import gleam/httpc.{send}
+import gleam/json.{type Json, object, to_string}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect}
 
 /// Sends `body` as JSON to `url` with a POST request. Returns the status and
 /// the body of the response.
 pub fn post_json(url: String, body: Json) -> Result(#(Int, String), String) {
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error("Not a valid URL: " <> url),
-  )
+  use http_request <- try(to(url) |> replace_error("Not a valid URL: " <> url))
   let http_request =
     http_request
-    |> request.set_method(http.Post)
-    |> request.set_header("content-type", "application/json")
-    |> request.set_body(json.to_string(body))
-  use response <- result.try(
-    httpc.send(http_request) |> result.map_error(string.inspect),
-  )
+    |> set_method(Post)
+    |> set_header("content-type", "application/json")
+    |> set_body(to_string(body))
+  use response <- try(send(http_request) |> map_error(inspect))
   Ok(#(response.status, response.body))
 }
 
 /// The JSON of a new note.
 pub fn note_json(text: String) -> Json {
-  json.object([#("text", json.string(text))])
+  object([#("text", json.string(text))])
 }

@@ -3,7 +3,7 @@
 //// Each function returns a string. JSON functions return compact JSON with the
 //// fields in a fixed order.
 
-import gleam/json
+import gleam/json.{type Json, array, bool, int, object, string, to_string}
 
 /// Formats the body of `GET /get`.
 ///
@@ -31,7 +31,7 @@ import gleam/json
 /// ```
 pub fn get_to_json(path: String, query: String) -> String {
   get_to_json_object(path, query)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `POST /post`.
@@ -60,7 +60,7 @@ pub fn get_to_json(path: String, query: String) -> String {
 /// ```
 pub fn post_to_json(path: String, body: String) -> String {
   post_to_json_object(path, body)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `PUT /put`.
@@ -89,7 +89,7 @@ pub fn post_to_json(path: String, body: String) -> String {
 /// ```
 pub fn put_to_json(path: String, body: String) -> String {
   put_to_json_object(path, body)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `PATCH /patch`.
@@ -118,7 +118,7 @@ pub fn put_to_json(path: String, body: String) -> String {
 /// ```
 pub fn patch_to_json(path: String, body: String) -> String {
   patch_to_json_object(path, body)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `DELETE /delete`.
@@ -145,7 +145,7 @@ pub fn patch_to_json(path: String, body: String) -> String {
 /// ```
 pub fn delete_to_json(path: String) -> String {
   delete_to_json_object(path)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `GET /status/:code`.
@@ -172,7 +172,7 @@ pub fn delete_to_json(path: String) -> String {
 /// ```
 pub fn status_to_json(code: Int) -> String {
   status_to_json_object(code)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `GET /json`.
@@ -195,7 +195,7 @@ pub fn status_to_json(code: Int) -> String {
 /// ```
 pub fn simple_json_to_string() -> String {
   simple_json_object()
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `GET /uuid`.
@@ -220,7 +220,7 @@ pub fn simple_json_to_string() -> String {
 /// ```
 pub fn uuid_to_json() -> String {
   uuid_json_object()
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Formats the body of `GET /text`.
@@ -269,73 +269,73 @@ pub fn text_to_string() -> String {
 /// ```
 pub fn error_to_json(message: String) -> String {
   error_to_json_object(message)
-  |> json.to_string()
+  |> to_string()
 }
 
 // Private helpers - all named functions
 
-fn get_to_json_object(path: String, query: String) -> json.Json {
-  json.object([
-    #("method", json.string("GET")),
-    #("url", json.string(path)),
-    #("query", json.string(query)),
-    #("headers", json.array(from: [], of: json.string)),
+fn get_to_json_object(path: String, query: String) -> Json {
+  object([
+    #("method", string("GET")),
+    #("url", string(path)),
+    #("query", string(query)),
+    #("headers", array(from: [], of: string)),
   ])
 }
 
-fn post_to_json_object(path: String, body: String) -> json.Json {
-  json.object([
-    #("method", json.string("POST")),
-    #("url", json.string(path)),
-    #("data", json.string(body)),
+fn post_to_json_object(path: String, body: String) -> Json {
+  object([
+    #("method", string("POST")),
+    #("url", string(path)),
+    #("data", string(body)),
   ])
 }
 
-fn put_to_json_object(path: String, body: String) -> json.Json {
-  json.object([
-    #("method", json.string("PUT")),
-    #("url", json.string(path)),
-    #("data", json.string(body)),
+fn put_to_json_object(path: String, body: String) -> Json {
+  object([
+    #("method", string("PUT")),
+    #("url", string(path)),
+    #("data", string(body)),
   ])
 }
 
-fn patch_to_json_object(path: String, body: String) -> json.Json {
-  json.object([
-    #("method", json.string("PATCH")),
-    #("url", json.string(path)),
-    #("data", json.string(body)),
+fn patch_to_json_object(path: String, body: String) -> Json {
+  object([
+    #("method", string("PATCH")),
+    #("url", string(path)),
+    #("data", string(body)),
   ])
 }
 
-fn delete_to_json_object(path: String) -> json.Json {
-  json.object([
-    #("method", json.string("DELETE")),
-    #("url", json.string(path)),
+fn delete_to_json_object(path: String) -> Json {
+  object([
+    #("method", string("DELETE")),
+    #("url", string(path)),
   ])
 }
 
-fn status_to_json_object(code: Int) -> json.Json {
-  json.object([
-    #("status", json.int(code)),
+fn status_to_json_object(code: Int) -> Json {
+  object([
+    #("status", int(code)),
   ])
 }
 
-fn simple_json_object() -> json.Json {
-  json.object([
-    #("message", json.string("Hello, World!")),
-    #("success", json.bool(True)),
+fn simple_json_object() -> Json {
+  object([
+    #("message", string("Hello, World!")),
+    #("success", bool(True)),
   ])
 }
 
-fn uuid_json_object() -> json.Json {
+fn uuid_json_object() -> Json {
   let uuid_str = "123e4567-e89b-12d3-a456-426614174000"
-  json.object([
-    #("uuid", json.string(uuid_str)),
+  object([
+    #("uuid", string(uuid_str)),
   ])
 }
 
-fn error_to_json_object(message: String) -> json.Json {
-  json.object([
-    #("error", json.string(message)),
+fn error_to_json_object(message: String) -> Json {
+  object([
+    #("error", string(message)),
   ])
 }

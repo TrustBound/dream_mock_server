@@ -1,10 +1,10 @@
 import dream_mock_server/config.{Exact, MockRoute, Prefix}
-import dream_mock_server/internal/config_endpoint
+import dream_mock_server/internal/config_endpoint.{handle}
 import dream_mock_server/internal/message.{text_response}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request as test_request
+import fixtures/request.{create_request}
 import gleam/http.{Get, Post}
 import gleam/option.{None, Some}
 
@@ -14,10 +14,10 @@ pub fn tests() -> TestSuite {
       it("returns the route of an exact path match", fn() {
         // Arrange
         let routes = [MockRoute("/foo", Exact, None, 200, "foo")]
-        let request = test_request.create_request(Get, "/foo")
+        let request = create_request(Get, "/foo")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -28,10 +28,10 @@ pub fn tests() -> TestSuite {
       it("returns 404 for a longer path of an exact route", fn() {
         // Arrange
         let routes = [MockRoute("/foo", Exact, None, 200, "foo")]
-        let request = test_request.create_request(Get, "/foo/bar")
+        let request = create_request(Get, "/foo/bar")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -44,10 +44,10 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/api", Prefix, None, 200, "api"),
         ]
-        let request = test_request.create_request(Get, "/api/v1/chat")
+        let request = create_request(Get, "/api/v1/chat")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -60,10 +60,10 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/api", Prefix, None, 200, "api"),
         ]
-        let request = test_request.create_request(Get, "/other")
+        let request = create_request(Get, "/other")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -76,10 +76,10 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/r", Exact, Some(Post), 201, "created"),
         ]
-        let request = test_request.create_request(Post, "/r")
+        let request = create_request(Post, "/r")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -92,10 +92,10 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/r", Exact, Some(Post), 201, "created"),
         ]
-        let request = test_request.create_request(Get, "/r")
+        let request = create_request(Get, "/r")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -109,10 +109,10 @@ pub fn tests() -> TestSuite {
           MockRoute("/api/special", Exact, None, 200, "special"),
           MockRoute("/api", Prefix, None, 200, "general"),
         ]
-        let request = test_request.create_request(Get, "/api/special")
+        let request = create_request(Get, "/api/special")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -126,10 +126,10 @@ pub fn tests() -> TestSuite {
           MockRoute("/api/special", Exact, None, 200, "special"),
           MockRoute("/api", Prefix, None, 200, "general"),
         ]
-        let request = test_request.create_request(Get, "/api/other")
+        let request = create_request(Get, "/api/other")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response
@@ -140,10 +140,10 @@ pub fn tests() -> TestSuite {
       it("returns 404 for an empty route list", fn() {
         // Arrange
         let routes = []
-        let request = test_request.create_request(Get, "/anything")
+        let request = create_request(Get, "/anything")
 
         // Act
-        let response = config_endpoint.handle(request, routes)
+        let response = handle(request, routes)
 
         // Assert
         response

@@ -1,7 +1,7 @@
 //// Splits request paths into segments for the route match.
 
-import gleam/list
-import gleam/string
+import gleam/list.{filter}
+import gleam/string.{split}
 
 /// Splits a path into its segments, without empty segments.
 ///
@@ -15,8 +15,8 @@ import gleam/string
 /// `"/"` gives `[]`.
 pub fn segments(path: String) -> List(String) {
   path
-  |> string.split("/")
-  |> list.filter(fn(segment) { segment != "" })
+  |> split("/")
+  |> filter(fn(segment) { segment != "" })
 }
 
 /// Removes a file extension from a path segment.
@@ -31,7 +31,7 @@ pub fn segments(path: String) -> List(String) {
 /// `"text.json"` gives `"text"`. Any other segment comes back unchanged:
 /// `"text"` gives `"text"`, and `"a.b.c"` gives `"a.b.c"`.
 pub fn strip_extension(segment: String) -> String {
-  case string.split(segment, ".") {
+  case split(segment, ".") {
     [base, _extension] -> base
     _no_single_extension -> segment
   }

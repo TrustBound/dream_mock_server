@@ -6,16 +6,18 @@
 //// chunks in each run. The process that sends the response sleeps between the
 //// chunks.
 
-import dream_mock_server/compression
+import dream_mock_server/compression.{
+  deflate_compress_chunks, gzip_compress_chunks,
+}
 import dream_mock_server/internal/message.{
   type Request, type Response, Response, Stream, stream_response,
 }
-import gleam/bit_array
-import gleam/erlang/process
+import gleam/bit_array.{from_string}
+import gleam/erlang/process.{sleep}
 import gleam/int
-import gleam/json
-import gleam/list
-import gleam/yielder
+import gleam/json.{object, string}
+import gleam/list.{index_map}
+import gleam/yielder.{from_list, map, range, to_list}
 
 /// Handles `GET /stream/fast`: streams 10 chunks, one each 100 ms.
 ///
@@ -31,16 +33,10 @@ import gleam/yielder
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
 pub fn stream_fast(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 10)
-    |> yielder.map(create_fast_chunk)
+    range(1, 10)
+    |> map(create_fast_chunk)
 
   stream_response(200, stream, "text/plain")
-}
-
-fn create_fast_chunk(n: Int) -> BitArray {
-  process.sleep(100)
-  let line = "Chunk " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
 }
 
 /// Handles `GET /stream/slow`: streams 5 chunks, one each 2 seconds.
@@ -57,16 +53,10 @@ fn create_fast_chunk(n: Int) -> BitArray {
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
 pub fn stream_slow(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 5)
-    |> yielder.map(create_slow_chunk)
+    range(1, 5)
+    |> map(create_slow_chunk)
 
   stream_response(200, stream, "text/plain")
-}
-
-fn create_slow_chunk(n: Int) -> BitArray {
-  process.sleep(2000)
-  let line = "Chunk " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
 }
 
 /// Handles `GET /stream/burst`: streams 7 chunks with different delays.
@@ -87,22 +77,11 @@ pub fn stream_burst(_request: Request) -> Response {
   let delays = [100, 500, 200, 400, 100, 300, 200]
 
   let stream =
-    list.index_map(delays, create_indexed_delay)
-    |> yielder.from_list
-    |> yielder.map(create_burst_chunk)
+    index_map(delays, create_indexed_delay)
+    |> from_list
+    |> map(create_burst_chunk)
 
   stream_response(200, stream, "text/plain")
-}
-
-fn create_indexed_delay(delay: Int, idx: Int) -> #(Int, Int) {
-  #(idx + 1, delay)
-}
-
-fn create_burst_chunk(pair: #(Int, Int)) -> BitArray {
-  let #(n, delay) = pair
-  process.sleep(delay)
-  let line = "Burst " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
 }
 
 /// Handles `GET /stream/error`: streams 3 chunks with status 500.
@@ -119,17 +98,11 @@ fn create_burst_chunk(pair: #(Int, Int)) -> BitArray {
 /// Status 500 with `Content-Type: text/plain` and a `Stream` body.
 pub fn stream_error(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 3)
-    |> yielder.map(create_error_chunk)
+    range(1, 3)
+    |> map(create_error_chunk)
 
   // Return 500 status with partial content to simulate mid-stream error
   stream_response(500, stream, "text/plain")
-}
-
-fn create_error_chunk(n: Int) -> BitArray {
-  process.sleep(100)
-  let line = "Error test chunk " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
 }
 
 /// Handles `GET /stream/drop`: streams 2 chunks, then closes the connection.
@@ -150,14 +123,14 @@ fn create_error_chunk(n: Int) -> BitArray {
 /// panics after its second chunk.
 pub fn stream_drop(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 5)
-    |> yielder.map(fn(n) {
+    range(1, 5)
+    |> map(fn(n) {
       case n > 2 {
         True -> panic as "intentional crash to drop connection"
         False -> {
-          process.sleep(50)
+          sleep(50)
           let line = "Drop chunk " <> int.to_string(n) <> "\n"
-          bit_array.from_string(line)
+          from_string(line)
         }
       }
     })
@@ -179,16 +152,10 @@ pub fn stream_drop(_request: Request) -> Response {
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
 pub fn stream_huge(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 100)
-    |> yielder.map(create_huge_chunk)
+    range(1, 100)
+    |> map(create_huge_chunk)
 
   stream_response(200, stream, "text/plain")
-}
-
-fn create_huge_chunk(n: Int) -> BitArray {
-  process.sleep(10)
-  let line = "Huge chunk " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
 }
 
 /// Handles `GET /stream/json`: streams 5 JSON objects, one on each line.
@@ -205,22 +172,10 @@ fn create_huge_chunk(n: Int) -> BitArray {
 /// Status 200 with `Content-Type: application/json` and a `Stream` body.
 pub fn stream_json(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 5)
-    |> yielder.map(create_json_chunk)
+    range(1, 5)
+    |> map(create_json_chunk)
 
   stream_response(200, stream, "application/json")
-}
-
-fn create_json_chunk(n: Int) -> BitArray {
-  process.sleep(200)
-  let json_obj =
-    json.object([
-      #("event", json.string("chunk")),
-      #("number", json.int(n)),
-      #("message", json.string("JSON event " <> int.to_string(n))),
-    ])
-    |> json.to_string
-  bit_array.from_string(json_obj <> "\n")
 }
 
 /// Handles `GET /stream/binary`: streams 256 chunks of binary data.
@@ -239,15 +194,10 @@ fn create_json_chunk(n: Int) -> BitArray {
 /// body.
 pub fn stream_binary(_request: Request) -> Response {
   let stream =
-    yielder.range(0, 255)
-    |> yielder.map(create_binary_chunk)
+    range(0, 255)
+    |> map(create_binary_chunk)
 
   stream_response(200, stream, "application/octet-stream")
-}
-
-fn create_binary_chunk(n: Int) -> BitArray {
-  process.sleep(10)
-  <<n:8, n:8, n:8, n:8>>
 }
 
 /// Handles `GET /stream/gzip`: streams one gzip stream in chunks.
@@ -270,18 +220,16 @@ fn create_binary_chunk(n: Int) -> BitArray {
 /// - `dream_mock_server/compression.gzip_compress_chunks`
 pub fn stream_gzip(_request: Request) -> Response {
   let plain_chunks =
-    yielder.range(1, 5)
-    |> yielder.map(fn(n) {
-      bit_array.from_string("Chunk " <> int.to_string(n) <> "\n")
-    })
-    |> yielder.to_list
+    range(1, 5)
+    |> map(fn(n) { from_string("Chunk " <> int.to_string(n) <> "\n") })
+    |> to_list
 
-  let compressed_chunks = compression.gzip_compress_chunks(plain_chunks)
+  let compressed_chunks = gzip_compress_chunks(plain_chunks)
 
   let stream =
-    yielder.from_list(compressed_chunks)
-    |> yielder.map(fn(chunk) {
-      process.sleep(50)
+    from_list(compressed_chunks)
+    |> map(fn(chunk) {
+      sleep(50)
       chunk
     })
 
@@ -314,18 +262,16 @@ pub fn stream_gzip(_request: Request) -> Response {
 /// - `dream_mock_server/compression.deflate_compress_chunks`
 pub fn stream_deflate(_request: Request) -> Response {
   let plain_chunks =
-    yielder.range(1, 5)
-    |> yielder.map(fn(n) {
-      bit_array.from_string("Chunk " <> int.to_string(n) <> "\n")
-    })
-    |> yielder.to_list
+    range(1, 5)
+    |> map(fn(n) { from_string("Chunk " <> int.to_string(n) <> "\n") })
+    |> to_list
 
-  let compressed_chunks = compression.deflate_compress_chunks(plain_chunks)
+  let compressed_chunks = deflate_compress_chunks(plain_chunks)
 
   let stream =
-    yielder.from_list(compressed_chunks)
-    |> yielder.map(fn(chunk) {
-      process.sleep(50)
+    from_list(compressed_chunks)
+    |> map(fn(chunk) {
+      sleep(50)
       chunk
     })
 
@@ -355,10 +301,10 @@ pub fn stream_deflate(_request: Request) -> Response {
 /// `Content-Encoding: br`, and a `Stream` body.
 pub fn stream_unknown_encoding(_request: Request) -> Response {
   let stream =
-    yielder.range(1, 5)
-    |> yielder.map(fn(n) {
-      process.sleep(50)
-      bit_array.from_string("Raw " <> int.to_string(n) <> "\n")
+    range(1, 5)
+    |> map(fn(n) {
+      sleep(50)
+      from_string("Raw " <> int.to_string(n) <> "\n")
     })
 
   Response(
@@ -369,4 +315,56 @@ pub fn stream_unknown_encoding(_request: Request) -> Response {
     ],
     body: Stream(stream),
   )
+}
+
+fn create_fast_chunk(n: Int) -> BitArray {
+  sleep(100)
+  let line = "Chunk " <> int.to_string(n) <> "\n"
+  from_string(line)
+}
+
+fn create_slow_chunk(n: Int) -> BitArray {
+  sleep(2000)
+  let line = "Chunk " <> int.to_string(n) <> "\n"
+  from_string(line)
+}
+
+fn create_indexed_delay(delay: Int, idx: Int) -> #(Int, Int) {
+  #(idx + 1, delay)
+}
+
+fn create_burst_chunk(pair: #(Int, Int)) -> BitArray {
+  let #(n, delay) = pair
+  sleep(delay)
+  let line = "Burst " <> int.to_string(n) <> "\n"
+  from_string(line)
+}
+
+fn create_error_chunk(n: Int) -> BitArray {
+  sleep(100)
+  let line = "Error test chunk " <> int.to_string(n) <> "\n"
+  from_string(line)
+}
+
+fn create_huge_chunk(n: Int) -> BitArray {
+  sleep(10)
+  let line = "Huge chunk " <> int.to_string(n) <> "\n"
+  from_string(line)
+}
+
+fn create_json_chunk(n: Int) -> BitArray {
+  sleep(200)
+  let json_obj =
+    object([
+      #("event", string("chunk")),
+      #("number", json.int(n)),
+      #("message", string("JSON event " <> int.to_string(n))),
+    ])
+    |> json.to_string
+  from_string(json_obj <> "\n")
+}
+
+fn create_binary_chunk(n: Int) -> BitArray {
+  sleep(10)
+  <<n:8, n:8, n:8, n:8>>
 }

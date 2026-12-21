@@ -3,43 +3,43 @@
 //// Each test runs a snippet and checks the exact result.
 
 import dream_mock_server/config.{Exact, MockRoute, Prefix}
-import dream_mock_server/server
+import dream_mock_server/server.{start_with_config, stop}
 import dream_test/matchers.{be_equal, match_snapshot, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/http as raw_http
-import fixtures/zlib
-import gleam/bit_array
-import gleam/int
-import gleam/list
+import fixtures/http.{raw_answer, raw_status_and_body}
+import fixtures/zlib.{gunzip, uncompress}
+import gleam/bit_array.{concat}
+import gleam/int.{to_string}
+import gleam/list.{length}
 import gleam/option.{None}
-import gleam/yielder
-import snippets/api_view_delete
-import snippets/api_view_error
-import snippets/api_view_get
-import snippets/api_view_patch
-import snippets/api_view_post
-import snippets/api_view_put
-import snippets/api_view_simple_json
-import snippets/api_view_status
-import snippets/api_view_text
-import snippets/api_view_uuid
-import snippets/compression_deflate
-import snippets/compression_deflate_chunks
-import snippets/compression_gzip
-import snippets/compression_gzip_chunks
-import snippets/config_mode_cors_preflight
-import snippets/config_mode_custom_method
-import snippets/config_mode_method_specific
-import snippets/config_mode_ordering
-import snippets/config_mode_prefix
-import snippets/http_helper
+import gleam/yielder.{to_list}
+import snippets/api_view_delete.{delete_body}
+import snippets/api_view_error.{error_body}
+import snippets/api_view_get.{get_body}
+import snippets/api_view_patch.{patch_body}
+import snippets/api_view_post.{post_body}
+import snippets/api_view_put.{put_body}
+import snippets/api_view_simple_json.{json_body}
+import snippets/api_view_status.{status_body}
+import snippets/api_view_text.{text_body}
+import snippets/api_view_uuid.{uuid_body}
+import snippets/compression_deflate.{deflate_body}
+import snippets/compression_deflate_chunks.{deflate_stream_chunks}
+import snippets/compression_gzip.{gzip_body}
+import snippets/compression_gzip_chunks.{gzip_stream_chunks}
+import snippets/config_mode_cors_preflight.{preflight_routes}
+import snippets/config_mode_custom_method.{cache_routes}
+import snippets/config_mode_method_specific.{resource_routes}
+import snippets/config_mode_ordering.{api_routes}
+import snippets/config_mode_prefix.{chat_completion_routes}
+import snippets/http_helper.{get, post}
 import snippets/index_page
 import snippets/port
-import snippets/programmatic_control
-import snippets/programmatic_mode
+import snippets/programmatic_control.{fetch_text}
+import snippets/programmatic_mode.{with_mock_server}
 import snippets/release_1_1_0_config_mode
-import snippets/streaming_technique
+import snippets/streaming_technique.{fast_chunks}
 
 pub fn tests() -> TestSuite {
   describe("snippets", [
@@ -69,9 +69,7 @@ fn programmatic_mode_tests() {
 
       // Act
       let outcome =
-        programmatic_mode.with_mock_server(port, fn(base_url) {
-          http_helper.get(base_url <> "/text")
-        })
+        with_mock_server(port, fn(base_url) { get(base_url <> "/text") })
 
       // Assert
       outcome
@@ -86,7 +84,7 @@ fn config_mode_prefix_tests() {
   group("config_mode_prefix", [
     it("chat_completion_routes returns one prefix route", fn() {
       // Act
-      let routes = config_mode_prefix.chat_completion_routes()
+      let routes = chat_completion_routes()
 
       // Assert
       routes
@@ -109,12 +107,12 @@ fn config_mode_prefix_tests() {
 
       // Act
       let response =
-        http_helper.get(
+        get(
           "http://localhost:"
-          <> int.to_string(port)
+          <> to_string(port)
           <> "/v1/chat/completions/stream",
         )
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       response
@@ -132,18 +130,11 @@ fn config_mode_method_specific_tests() {
     it("answers GET with 200", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(
-          port,
-          config_mode_method_specific.resource_routes(),
-        )
+      let assert Ok(handle) = start_with_config(port, resource_routes())
 
       // Act
-      let response =
-        http_helper.get(
-          "http://localhost:" <> int.to_string(port) <> "/resource",
-        )
-      server.stop(handle)
+      let response = get("http://localhost:" <> to_string(port) <> "/resource")
+      stop(handle)
 
       // Assert
       response
@@ -154,19 +145,12 @@ fn config_mode_method_specific_tests() {
     it("answers POST with 201", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(
-          port,
-          config_mode_method_specific.resource_routes(),
-        )
+      let assert Ok(handle) = start_with_config(port, resource_routes())
 
       // Act
       let response =
-        http_helper.post(
-          "http://localhost:" <> int.to_string(port) <> "/resource",
-          "",
-        )
-      server.stop(handle)
+        post("http://localhost:" <> to_string(port) <> "/resource", "")
+      stop(handle)
 
       // Assert
       response
@@ -182,14 +166,13 @@ fn config_mode_custom_method_tests() {
     it("answers PURGE with 200", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(port, config_mode_custom_method.cache_routes())
+      let assert Ok(handle) = start_with_config(port, cache_routes())
       let request =
         "PURGE /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -200,14 +183,13 @@ fn config_mode_custom_method_tests() {
     it("answers GET with 404", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(port, config_mode_custom_method.cache_routes())
+      let assert Ok(handle) = start_with_config(port, cache_routes())
       let request =
         "GET /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -218,14 +200,13 @@ fn config_mode_custom_method_tests() {
     it("answers Purge with 404", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(port, config_mode_custom_method.cache_routes())
+      let assert Ok(handle) = start_with_config(port, cache_routes())
       let request =
         "Purge /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -241,17 +222,13 @@ fn config_mode_cors_preflight_tests() {
     it("answers OPTIONS with 204 and no body", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(
-          port,
-          config_mode_cors_preflight.preflight_routes(),
-        )
+      let assert Ok(handle) = start_with_config(port, preflight_routes())
       let request =
         "OPTIONS /api/items HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_answer(port, request)
-      server.stop(handle)
+      let answer = raw_answer(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -264,17 +241,13 @@ fn config_mode_cors_preflight_tests() {
     it("answers GET with 200 and []", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(
-          port,
-          config_mode_cors_preflight.preflight_routes(),
-        )
+      let assert Ok(handle) = start_with_config(port, preflight_routes())
       let request =
         "GET /api/items HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_answer(port, request)
-      server.stop(handle)
+      let answer = raw_answer(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -287,17 +260,13 @@ fn config_mode_cors_preflight_tests() {
     it("answers HEAD with the 404 headers and no body", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(
-          port,
-          config_mode_cors_preflight.preflight_routes(),
-        )
+      let assert Ok(handle) = start_with_config(port, preflight_routes())
       let request =
         "HEAD /api/items HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = raw_http.raw_answer(port, request)
-      server.stop(handle)
+      let answer = raw_answer(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -314,7 +283,7 @@ fn config_mode_ordering_tests() {
   group("config_mode_ordering.api_routes", [
     it("puts the exact route first", fn() {
       // Act
-      let routes = config_mode_ordering.api_routes()
+      let routes = api_routes()
 
       // Assert
       routes
@@ -328,15 +297,12 @@ fn config_mode_ordering_tests() {
     it("sends the specific path to the exact route", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(port, config_mode_ordering.api_routes())
+      let assert Ok(handle) = start_with_config(port, api_routes())
 
       // Act
       let response =
-        http_helper.get(
-          "http://localhost:" <> int.to_string(port) <> "/api/special",
-        )
-      server.stop(handle)
+        get("http://localhost:" <> to_string(port) <> "/api/special")
+      stop(handle)
 
       // Assert
       response
@@ -347,15 +313,11 @@ fn config_mode_ordering_tests() {
     it("sends other paths to the prefix route", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) =
-        server.start_with_config(port, config_mode_ordering.api_routes())
+      let assert Ok(handle) = start_with_config(port, api_routes())
 
       // Act
-      let response =
-        http_helper.get(
-          "http://localhost:" <> int.to_string(port) <> "/api/other",
-        )
-      server.stop(handle)
+      let response = get("http://localhost:" <> to_string(port) <> "/api/other")
+      stop(handle)
 
       // Assert
       response
@@ -373,7 +335,7 @@ fn programmatic_control_tests() {
       let port = port.free_port()
 
       // Act
-      let response = programmatic_control.fetch_text(port)
+      let response = fetch_text(port)
 
       // Assert
       response
@@ -388,10 +350,10 @@ fn streaming_technique_tests() {
   group("streaming_technique.fast_chunks", [
     it("gives ten chunks", fn() {
       // Arrange
-      let chunks = streaming_technique.fast_chunks()
+      let chunks = fast_chunks()
 
       // Act
-      let chunk_list = yielder.to_list(chunks)
+      let chunk_list = to_list(chunks)
 
       // Assert
       chunk_list
@@ -422,10 +384,8 @@ fn release_1_1_0_config_mode_tests() {
 
       // Act
       let response =
-        http_helper.get(
-          "http://localhost:" <> int.to_string(port) <> "/v1/chat/completions",
-        )
-      server.stop(handle)
+        get("http://localhost:" <> to_string(port) <> "/v1/chat/completions")
+      stop(handle)
 
       // Assert
       response
@@ -442,10 +402,10 @@ fn compression_gzip_tests() {
   group("compression_gzip.gzip_body", [
     it("returns gzip data that gunzips to Hello, World!", fn() {
       // Act
-      let body = compression_gzip.gzip_body()
+      let body = gzip_body()
 
       // Assert
-      zlib.gunzip(body)
+      gunzip(body)
       |> should
       |> be_equal(<<"Hello, World!":utf8>>)
       |> or_fail_with("Expected Hello, World! after gunzip")
@@ -457,10 +417,10 @@ fn compression_deflate_tests() {
   group("compression_deflate.deflate_body", [
     it("returns zlib data that inflates to Hello, World!", fn() {
       // Act
-      let body = compression_deflate.deflate_body()
+      let body = deflate_body()
 
       // Assert
-      zlib.uncompress(body)
+      uncompress(body)
       |> should
       |> be_equal(<<"Hello, World!":utf8>>)
       |> or_fail_with("Expected Hello, World! after inflate")
@@ -472,20 +432,20 @@ fn compression_gzip_chunks_tests() {
   group("compression_gzip_chunks.gzip_stream_chunks", [
     it("returns three chunks", fn() {
       // Act
-      let chunks = compression_gzip_chunks.gzip_stream_chunks()
+      let chunks = gzip_stream_chunks()
 
       // Assert
-      list.length(chunks)
+      length(chunks)
       |> should
       |> be_equal(3)
       |> or_fail_with("Expected three chunks")
     }),
     it("returns chunks that together gunzip to both text chunks", fn() {
       // Act
-      let chunks = compression_gzip_chunks.gzip_stream_chunks()
+      let chunks = gzip_stream_chunks()
 
       // Assert
-      zlib.gunzip(bit_array.concat(chunks))
+      gunzip(concat(chunks))
       |> should
       |> be_equal(<<"Chunk 1\nChunk 2\n":utf8>>)
       |> or_fail_with("Expected both text chunks after gunzip")
@@ -497,20 +457,20 @@ fn compression_deflate_chunks_tests() {
   group("compression_deflate_chunks.deflate_stream_chunks", [
     it("returns three chunks", fn() {
       // Act
-      let chunks = compression_deflate_chunks.deflate_stream_chunks()
+      let chunks = deflate_stream_chunks()
 
       // Assert
-      list.length(chunks)
+      length(chunks)
       |> should
       |> be_equal(3)
       |> or_fail_with("Expected three chunks")
     }),
     it("returns chunks that together inflate to both text chunks", fn() {
       // Act
-      let chunks = compression_deflate_chunks.deflate_stream_chunks()
+      let chunks = deflate_stream_chunks()
 
       // Assert
-      zlib.uncompress(bit_array.concat(chunks))
+      uncompress(concat(chunks))
       |> should
       |> be_equal(<<"Chunk 1\nChunk 2\n":utf8>>)
       |> or_fail_with("Expected both text chunks after inflate")
@@ -523,7 +483,7 @@ fn api_view_tests() {
     group("api_view_get.get_body", [
       it("returns the GET echo JSON", fn() {
         // Act
-        let body = api_view_get.get_body()
+        let body = get_body()
 
         // Assert
         body
@@ -537,7 +497,7 @@ fn api_view_tests() {
     group("api_view_post.post_body", [
       it("returns the POST echo JSON", fn() {
         // Act
-        let body = api_view_post.post_body()
+        let body = post_body()
 
         // Assert
         body
@@ -551,7 +511,7 @@ fn api_view_tests() {
     group("api_view_put.put_body", [
       it("returns the PUT echo JSON", fn() {
         // Act
-        let body = api_view_put.put_body()
+        let body = put_body()
 
         // Assert
         body
@@ -563,7 +523,7 @@ fn api_view_tests() {
     group("api_view_patch.patch_body", [
       it("returns the PATCH echo JSON", fn() {
         // Act
-        let body = api_view_patch.patch_body()
+        let body = patch_body()
 
         // Assert
         body
@@ -577,7 +537,7 @@ fn api_view_tests() {
     group("api_view_delete.delete_body", [
       it("returns the DELETE echo JSON", fn() {
         // Act
-        let body = api_view_delete.delete_body()
+        let body = delete_body()
 
         // Assert
         body
@@ -589,7 +549,7 @@ fn api_view_tests() {
     group("api_view_status.status_body", [
       it("returns the status JSON", fn() {
         // Act
-        let body = api_view_status.status_body()
+        let body = status_body()
 
         // Assert
         body
@@ -601,7 +561,7 @@ fn api_view_tests() {
     group("api_view_simple_json.json_body", [
       it("returns the fixed JSON object", fn() {
         // Act
-        let body = api_view_simple_json.json_body()
+        let body = json_body()
 
         // Assert
         body
@@ -613,7 +573,7 @@ fn api_view_tests() {
     group("api_view_uuid.uuid_body", [
       it("returns the fixed UUID JSON", fn() {
         // Act
-        let body = api_view_uuid.uuid_body()
+        let body = uuid_body()
 
         // Assert
         body
@@ -625,7 +585,7 @@ fn api_view_tests() {
     group("api_view_text.text_body", [
       it("returns the fixed text", fn() {
         // Act
-        let body = api_view_text.text_body()
+        let body = text_body()
 
         // Assert
         body
@@ -637,7 +597,7 @@ fn api_view_tests() {
     group("api_view_error.error_body", [
       it("returns the error JSON", fn() {
         // Act
-        let body = api_view_error.error_body()
+        let body = error_body()
 
         // Assert
         body

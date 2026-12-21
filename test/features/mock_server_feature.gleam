@@ -3,8 +3,8 @@
 //// step sends the requests and then stops the server, so the Then steps
 //// only check the responses and no server stays running.
 
-import dream_mock_server/server.{type ServerHandle}
-import dream_test/gherkin/parser
+import dream_mock_server/server.{type ServerHandle, start, stop}
+import dream_test/gherkin/parser.{parse_file}
 import dream_test/gherkin/steps.{
   type StepContext, feature_suite, get_int, get_string, get_word,
 }
@@ -14,13 +14,15 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import fixtures/port
-import fixtures/scenario_http
-import gleam/bit_array
+import fixtures/scenario_http.{
+  invalid_json_lines, line_count, send, send_concurrently, single,
+}
+import gleam/bit_array.{byte_size, to_string}
 import gleam/http/response.{type Response}
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/result
-import gleam/string
+import gleam/list.{drop, map, repeat, try_map}
+import gleam/option.{type Option, None, Some, to_result}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect, lowercase}
 
 /// The state of one scenario: the port and handle of its server while the
 /// server runs, and the responses of its When step.
@@ -30,199 +32,6 @@ pub type World {
     server: Option(ServerHandle),
     responses: List(Response(BitArray)),
   )
-}
-
-// Given
-
-fn step_server_running(world: World, _context: StepContext) {
-  let port = port.free_port()
-  use handle <- result.try(
-    server.start(port) |> result.map_error(string.inspect),
-  )
-  Ok(World(..world, port: port, server: Some(handle)))
-}
-
-// When
-
-fn step_send_request(world: World, context: StepContext) {
-  use handle <- result.try(option.to_result(world.server, "No server runs"))
-  let sent = {
-    use method <- result.try(get_word(context.captures, 0))
-    use path <- result.try(get_string(context.captures, 1))
-    scenario_http.send(world.port, method, path)
-  }
-  server.stop(handle)
-  use response <- result.try(sent)
-  Ok(World(..world, server: None, responses: [response]))
-}
-
-fn step_send_concurrent_requests(world: World, context: StepContext) {
-  use handle <- result.try(option.to_result(world.server, "No server runs"))
-  let sent = {
-    use count <- result.try(get_int(context.captures, 0))
-    use path <- result.try(get_string(context.captures, 1))
-    scenario_http.send_concurrently(world.port, list.repeat(path, count))
-  }
-  server.stop(handle)
-  use responses <- result.try(sent)
-  Ok(World(..world, server: None, responses: responses))
-}
-
-fn step_request_two_concurrently(world: World, context: StepContext) {
-  use handle <- result.try(option.to_result(world.server, "No server runs"))
-  let sent = {
-    use first <- result.try(get_string(context.captures, 0))
-    use second <- result.try(get_string(context.captures, 1))
-    scenario_http.send_concurrently(world.port, [first, second])
-  }
-  server.stop(handle)
-  use responses <- result.try(sent)
-  Ok(World(..world, server: None, responses: responses))
-}
-
-// Then: one response
-
-fn step_status(world: World, context: StepContext) {
-  use expected <- result.try(get_int(context.captures, 0))
-  use response <- result.try(scenario_http.single(world.responses))
-  response.status
-  |> should
-  |> be_equal(expected)
-  |> or_fail_with("Wrong response status")
-}
-
-fn step_starts_with(world: World, context: StepContext) {
-  use prefix <- result.try(get_string(context.captures, 0))
-  use response <- result.try(scenario_http.single(world.responses))
-  bit_array.to_string(response.body)
-  |> should
-  |> be_ok
-  |> start_with(prefix)
-  |> or_fail_with("The body does not start with " <> prefix)
-}
-
-fn step_contains(world: World, context: StepContext) {
-  use text <- result.try(get_string(context.captures, 0))
-  use response <- result.try(scenario_http.single(world.responses))
-  bit_array.to_string(response.body)
-  |> should
-  |> be_ok
-  |> contain_string(text)
-  |> or_fail_with("The body does not contain " <> text)
-}
-
-fn step_valid_json(world: World, _context: StepContext) {
-  use response <- result.try(scenario_http.single(world.responses))
-  use invalid <- result.try(scenario_http.invalid_json_lines(response.body))
-  invalid
-  |> should
-  |> be_equal([])
-  |> or_fail_with("Every line of the body should be valid JSON")
-}
-
-fn step_header_contains(world: World, context: StepContext) {
-  use name <- result.try(get_string(context.captures, 0))
-  use text <- result.try(get_string(context.captures, 1))
-  use response <- result.try(scenario_http.single(world.responses))
-  response.get_header(response, string.lowercase(name))
-  |> should
-  |> be_ok
-  |> contain_string(text)
-  |> or_fail_with("The " <> name <> " header does not contain " <> text)
-}
-
-fn step_body_size_at_least(world: World, context: StepContext) {
-  use minimum <- result.try(get_int(context.captures, 0))
-  use response <- result.try(scenario_http.single(world.responses))
-  bit_array.byte_size(response.body)
-  |> should
-  |> be_at_least(minimum)
-  |> or_fail_with("The body is too small")
-}
-
-fn step_body_empty(world: World, _context: StepContext) {
-  use response <- result.try(scenario_http.single(world.responses))
-  response.body
-  |> should
-  |> be_equal(<<>>)
-  |> or_fail_with("The body should be empty")
-}
-
-fn step_body_not_empty(world: World, _context: StepContext) {
-  use response <- result.try(scenario_http.single(world.responses))
-  bit_array.byte_size(response.body)
-  |> should
-  |> be_greater_than(0)
-  |> or_fail_with("The body should not be empty")
-}
-
-fn step_line_count(world: World, context: StepContext) {
-  use expected <- result.try(get_int(context.captures, 0))
-  use response <- result.try(scenario_http.single(world.responses))
-  use lines <- result.try(scenario_http.line_count(response.body))
-  lines
-  |> should
-  |> be_equal(expected)
-  |> or_fail_with("Wrong number of lines")
-}
-
-// Then: more than one response
-
-fn step_all_statuses(world: World, context: StepContext) {
-  use count <- result.try(get_int(context.captures, 0))
-  use expected <- result.try(get_int(context.captures, 1))
-  list.map(world.responses, fn(response) { response.status })
-  |> should
-  |> be_equal(list.repeat(expected, count))
-  |> or_fail_with("Wrong response statuses")
-}
-
-fn step_all_line_counts(world: World, context: StepContext) {
-  use count <- result.try(get_int(context.captures, 0))
-  use expected <- result.try(get_int(context.captures, 1))
-  use lines <- result.try(
-    list.try_map(world.responses, fn(response) {
-      scenario_http.line_count(response.body)
-    }),
-  )
-  lines
-  |> should
-  |> be_equal(list.repeat(expected, count))
-  |> or_fail_with("Wrong numbers of lines")
-}
-
-fn step_both_statuses(world: World, context: StepContext) {
-  use expected <- result.try(get_int(context.captures, 0))
-  list.map(world.responses, fn(response) { response.status })
-  |> should
-  |> be_equal([expected, expected])
-  |> or_fail_with("Wrong response statuses")
-}
-
-fn step_first_line_count(world: World, context: StepContext) {
-  use expected <- result.try(get_int(context.captures, 0))
-  use response <- result.try(
-    list.first(world.responses) |> result.replace_error("No first response"),
-  )
-  use lines <- result.try(scenario_http.line_count(response.body))
-  lines
-  |> should
-  |> be_equal(expected)
-  |> or_fail_with("Wrong number of lines")
-}
-
-fn step_second_line_count(world: World, context: StepContext) {
-  use expected <- result.try(get_int(context.captures, 0))
-  use response <- result.try(
-    list.drop(world.responses, 1)
-    |> list.first
-    |> result.replace_error("No second response"),
-  )
-  use lines <- result.try(scenario_http.line_count(response.body))
-  lines
-  |> should
-  |> be_equal(expected)
-  |> or_fail_with("Wrong number of lines")
 }
 
 pub fn tests() -> TestSuite {
@@ -274,7 +83,195 @@ pub fn tests() -> TestSuite {
       step_second_line_count,
     )
 
-  let assert Ok(feature) =
-    parser.parse_file("test/features/mock_server.feature")
+  let assert Ok(feature) = parse_file("test/features/mock_server.feature")
   feature_suite(registry: steps, feature: feature)
+}
+
+// Given
+
+fn step_server_running(world: World, _context: StepContext) {
+  let port = port.free_port()
+  use handle <- try(start(port) |> map_error(inspect))
+  Ok(World(..world, port: port, server: Some(handle)))
+}
+
+// When
+
+fn step_send_request(world: World, context: StepContext) {
+  use handle <- try(to_result(world.server, "No server runs"))
+  let sent = {
+    use method <- try(get_word(context.captures, 0))
+    use path <- try(get_string(context.captures, 1))
+    send(world.port, method, path)
+  }
+  stop(handle)
+  use response <- try(sent)
+  Ok(World(..world, server: None, responses: [response]))
+}
+
+fn step_send_concurrent_requests(world: World, context: StepContext) {
+  use handle <- try(to_result(world.server, "No server runs"))
+  let sent = {
+    use count <- try(get_int(context.captures, 0))
+    use path <- try(get_string(context.captures, 1))
+    send_concurrently(world.port, repeat(path, count))
+  }
+  stop(handle)
+  use responses <- try(sent)
+  Ok(World(..world, server: None, responses: responses))
+}
+
+fn step_request_two_concurrently(world: World, context: StepContext) {
+  use handle <- try(to_result(world.server, "No server runs"))
+  let sent = {
+    use first <- try(get_string(context.captures, 0))
+    use second <- try(get_string(context.captures, 1))
+    send_concurrently(world.port, [first, second])
+  }
+  stop(handle)
+  use responses <- try(sent)
+  Ok(World(..world, server: None, responses: responses))
+}
+
+// Then: one response
+
+fn step_status(world: World, context: StepContext) {
+  use expected <- try(get_int(context.captures, 0))
+  use response <- try(single(world.responses))
+  response.status
+  |> should
+  |> be_equal(expected)
+  |> or_fail_with("Wrong response status")
+}
+
+fn step_starts_with(world: World, context: StepContext) {
+  use prefix <- try(get_string(context.captures, 0))
+  use response <- try(single(world.responses))
+  to_string(response.body)
+  |> should
+  |> be_ok
+  |> start_with(prefix)
+  |> or_fail_with("The body does not start with " <> prefix)
+}
+
+fn step_contains(world: World, context: StepContext) {
+  use text <- try(get_string(context.captures, 0))
+  use response <- try(single(world.responses))
+  to_string(response.body)
+  |> should
+  |> be_ok
+  |> contain_string(text)
+  |> or_fail_with("The body does not contain " <> text)
+}
+
+fn step_valid_json(world: World, _context: StepContext) {
+  use response <- try(single(world.responses))
+  use invalid <- try(invalid_json_lines(response.body))
+  invalid
+  |> should
+  |> be_equal([])
+  |> or_fail_with("Every line of the body should be valid JSON")
+}
+
+fn step_header_contains(world: World, context: StepContext) {
+  use name <- try(get_string(context.captures, 0))
+  use text <- try(get_string(context.captures, 1))
+  use response <- try(single(world.responses))
+  response.get_header(response, lowercase(name))
+  |> should
+  |> be_ok
+  |> contain_string(text)
+  |> or_fail_with("The " <> name <> " header does not contain " <> text)
+}
+
+fn step_body_size_at_least(world: World, context: StepContext) {
+  use minimum <- try(get_int(context.captures, 0))
+  use response <- try(single(world.responses))
+  byte_size(response.body)
+  |> should
+  |> be_at_least(minimum)
+  |> or_fail_with("The body is too small")
+}
+
+fn step_body_empty(world: World, _context: StepContext) {
+  use response <- try(single(world.responses))
+  response.body
+  |> should
+  |> be_equal(<<>>)
+  |> or_fail_with("The body should be empty")
+}
+
+fn step_body_not_empty(world: World, _context: StepContext) {
+  use response <- try(single(world.responses))
+  byte_size(response.body)
+  |> should
+  |> be_greater_than(0)
+  |> or_fail_with("The body should not be empty")
+}
+
+fn step_line_count(world: World, context: StepContext) {
+  use expected <- try(get_int(context.captures, 0))
+  use response <- try(single(world.responses))
+  use lines <- try(line_count(response.body))
+  lines
+  |> should
+  |> be_equal(expected)
+  |> or_fail_with("Wrong number of lines")
+}
+
+// Then: more than one response
+
+fn step_all_statuses(world: World, context: StepContext) {
+  use count <- try(get_int(context.captures, 0))
+  use expected <- try(get_int(context.captures, 1))
+  map(world.responses, fn(response) { response.status })
+  |> should
+  |> be_equal(repeat(expected, count))
+  |> or_fail_with("Wrong response statuses")
+}
+
+fn step_all_line_counts(world: World, context: StepContext) {
+  use count <- try(get_int(context.captures, 0))
+  use expected <- try(get_int(context.captures, 1))
+  use lines <- try(
+    try_map(world.responses, fn(response) { line_count(response.body) }),
+  )
+  lines
+  |> should
+  |> be_equal(repeat(expected, count))
+  |> or_fail_with("Wrong numbers of lines")
+}
+
+fn step_both_statuses(world: World, context: StepContext) {
+  use expected <- try(get_int(context.captures, 0))
+  map(world.responses, fn(response) { response.status })
+  |> should
+  |> be_equal([expected, expected])
+  |> or_fail_with("Wrong response statuses")
+}
+
+fn step_first_line_count(world: World, context: StepContext) {
+  use expected <- try(get_int(context.captures, 0))
+  use response <- try(
+    list.first(world.responses) |> replace_error("No first response"),
+  )
+  use lines <- try(line_count(response.body))
+  lines
+  |> should
+  |> be_equal(expected)
+  |> or_fail_with("Wrong number of lines")
+}
+
+fn step_second_line_count(world: World, context: StepContext) {
+  use expected <- try(get_int(context.captures, 0))
+  use response <- try(
+    drop(world.responses, 1)
+    |> list.first
+    |> replace_error("No second response"),
+  )
+  use lines <- try(line_count(response.body))
+  lines
+  |> should
+  |> be_equal(expected)
+  |> or_fail_with("Wrong number of lines")
 }

@@ -48,20 +48,20 @@
 //// `GET /` on a running server lists every endpoint.
 
 import dream_mock_server/config.{type MockRoute}
-import dream_mock_server/internal/mist_adapter
+import dream_mock_server/internal/mist_adapter.{handler}
 import dream_mock_server/internal/routes.{
   type Mode, BuiltInEndpoints, ConfiguredRoutes,
 }
-import gleam/erlang/process
-import gleam/int
-import gleam/otp/actor
-import gleam/result
-import mist
+import gleam/erlang/process.{type Pid}
+import gleam/int.{to_string}
+import gleam/otp/actor.{type StartError, InitFailed}
+import gleam/result.{map}
+import mist.{bind, new}
 
 /// A running mock server. `start` and `start_with_config` return it, and
 /// `stop` stops the server.
 pub opaque type ServerHandle {
-  ServerHandle(supervisor: process.Pid)
+  ServerHandle(supervisor: Pid)
 }
 
 /// Starts the mock server with the built-in endpoints on a port.
@@ -116,7 +116,7 @@ pub opaque type ServerHandle {
 ///
 /// - `start_with_config` to serve only your own routes
 /// - `stop`
-pub fn start(port: Int) -> Result(ServerHandle, actor.StartError) {
+pub fn start(port: Int) -> Result(ServerHandle, StartError) {
   start_server(port, BuiltInEndpoints)
 }
 
@@ -187,7 +187,7 @@ pub fn start(port: Int) -> Result(ServerHandle, actor.StartError) {
 pub fn start_with_config(
   port: Int,
   config: List(MockRoute),
-) -> Result(ServerHandle, actor.StartError) {
+) -> Result(ServerHandle, StartError) {
   start_server(port, ConfiguredRoutes(config))
 }
 
@@ -237,25 +237,22 @@ pub fn stop(handle: ServerHandle) -> Nil {
   stop_supervisor(handle.supervisor)
 }
 
-fn start_server(
-  port: Int,
-  mode: Mode,
-) -> Result(ServerHandle, actor.StartError) {
+fn start_server(port: Int, mode: Mode) -> Result(ServerHandle, StartError) {
   case port_in_use(port) {
     True -> Error(port_in_use_error(port))
     False ->
-      mist.new(mist_adapter.handler(mode))
-      |> mist.bind("localhost")
+      new(handler(mode))
+      |> bind("localhost")
       |> mist.port(port)
       |> mist.start
-      |> result.map(fn(started) { ServerHandle(supervisor: started.pid) })
+      |> map(fn(started) { ServerHandle(supervisor: started.pid) })
   }
 }
 
-fn port_in_use_error(port: Int) -> actor.StartError {
-  actor.InitFailed(
+fn port_in_use_error(port: Int) -> StartError {
+  InitFailed(
     "Port "
-    <> int.to_string(port)
+    <> to_string(port)
     <> " already in use on localhost. Stop the process using that port or choose a different one.",
   )
 }
@@ -264,4 +261,4 @@ fn port_in_use_error(port: Int) -> actor.StartError {
 fn port_in_use(port: Int) -> Bool
 
 @external(erlang, "dream_mock_server_ffi", "stop_supervisor")
-fn stop_supervisor(supervisor: process.Pid) -> Nil
+fn stop_supervisor(supervisor: Pid) -> Nil

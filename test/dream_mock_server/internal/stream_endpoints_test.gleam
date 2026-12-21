@@ -1,10 +1,14 @@
-import dream_mock_server/internal/stream_endpoints
+import dream_mock_server/internal/stream_endpoints.{
+  stream_binary, stream_burst, stream_deflate, stream_drop, stream_error,
+  stream_fast, stream_gzip, stream_huge, stream_json, stream_slow,
+  stream_unknown_encoding,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request as test_request
+import fixtures/request.{create_request}
 import fixtures/stream_chunks.{binary_chunks, huge_chunks}
-import fixtures/zlib
+import fixtures/zlib.{gunzip, uncompress}
 import gleam/http.{Get}
 import matchers/concatenate_chunks.{concatenate_chunks}
 import matchers/decompress_with.{decompress_with}
@@ -31,10 +35,10 @@ fn stream_fast_tests() {
   group("stream_fast", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/fast")
+      let request = create_request(Get, "/stream/fast")
 
       // Act
-      let response = stream_endpoints.stream_fast(request)
+      let response = stream_fast(request)
 
       // Assert
       #(response.status, response.headers)
@@ -44,10 +48,10 @@ fn stream_fast_tests() {
     }),
     it("streams Chunk 1 to Chunk 10", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/fast")
+      let request = create_request(Get, "/stream/fast")
 
       // Act
-      let response = stream_endpoints.stream_fast(request)
+      let response = stream_fast(request)
 
       // Assert
       response
@@ -74,10 +78,10 @@ fn stream_slow_tests() {
   group("stream_slow", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/slow")
+      let request = create_request(Get, "/stream/slow")
 
       // Act
-      let response = stream_endpoints.stream_slow(request)
+      let response = stream_slow(request)
 
       // Assert
       #(response.status, response.headers)
@@ -87,10 +91,10 @@ fn stream_slow_tests() {
     }),
     it("streams Chunk 1 to Chunk 5", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/slow")
+      let request = create_request(Get, "/stream/slow")
 
       // Act
-      let response = stream_endpoints.stream_slow(request)
+      let response = stream_slow(request)
 
       // Assert
       response
@@ -112,10 +116,10 @@ fn stream_burst_tests() {
   group("stream_burst", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/burst")
+      let request = create_request(Get, "/stream/burst")
 
       // Act
-      let response = stream_endpoints.stream_burst(request)
+      let response = stream_burst(request)
 
       // Assert
       #(response.status, response.headers)
@@ -125,10 +129,10 @@ fn stream_burst_tests() {
     }),
     it("streams Burst 1 to Burst 7", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/burst")
+      let request = create_request(Get, "/stream/burst")
 
       // Act
-      let response = stream_endpoints.stream_burst(request)
+      let response = stream_burst(request)
 
       // Assert
       response
@@ -152,10 +156,10 @@ fn stream_error_tests() {
   group("stream_error", [
     it("returns 500 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/error")
+      let request = create_request(Get, "/stream/error")
 
       // Act
-      let response = stream_endpoints.stream_error(request)
+      let response = stream_error(request)
 
       // Assert
       #(response.status, response.headers)
@@ -165,10 +169,10 @@ fn stream_error_tests() {
     }),
     it("streams three error test chunks", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/error")
+      let request = create_request(Get, "/stream/error")
 
       // Act
-      let response = stream_endpoints.stream_error(request)
+      let response = stream_error(request)
 
       // Assert
       response
@@ -188,10 +192,10 @@ fn stream_drop_tests() {
   group("stream_drop", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/drop")
+      let request = create_request(Get, "/stream/drop")
 
       // Act
-      let response = stream_endpoints.stream_drop(request)
+      let response = stream_drop(request)
 
       // Assert
       #(response.status, response.headers)
@@ -201,10 +205,10 @@ fn stream_drop_tests() {
     }),
     it("streams two chunks before it drops the connection", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/drop")
+      let request = create_request(Get, "/stream/drop")
 
       // Act
-      let response = stream_endpoints.stream_drop(request)
+      let response = stream_drop(request)
 
       // Assert
       response
@@ -220,10 +224,10 @@ fn stream_huge_tests() {
   group("stream_huge", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/huge")
+      let request = create_request(Get, "/stream/huge")
 
       // Act
-      let response = stream_endpoints.stream_huge(request)
+      let response = stream_huge(request)
 
       // Assert
       #(response.status, response.headers)
@@ -233,10 +237,10 @@ fn stream_huge_tests() {
     }),
     it("streams Huge chunk 1 to Huge chunk 100", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/huge")
+      let request = create_request(Get, "/stream/huge")
 
       // Act
-      let response = stream_endpoints.stream_huge(request)
+      let response = stream_huge(request)
 
       // Assert
       response
@@ -252,10 +256,10 @@ fn stream_json_tests() {
   group("stream_json", [
     it("returns 200 with Content-Type application/json", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/json")
+      let request = create_request(Get, "/stream/json")
 
       // Act
-      let response = stream_endpoints.stream_json(request)
+      let response = stream_json(request)
 
       // Assert
       #(response.status, response.headers)
@@ -265,10 +269,10 @@ fn stream_json_tests() {
     }),
     it("streams five JSON events, one on each line", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/json")
+      let request = create_request(Get, "/stream/json")
 
       // Act
-      let response = stream_endpoints.stream_json(request)
+      let response = stream_json(request)
 
       // Assert
       response
@@ -300,10 +304,10 @@ fn stream_binary_tests() {
   group("stream_binary", [
     it("returns 200 with Content-Type application/octet-stream", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/binary")
+      let request = create_request(Get, "/stream/binary")
 
       // Act
-      let response = stream_endpoints.stream_binary(request)
+      let response = stream_binary(request)
 
       // Assert
       #(response.status, response.headers)
@@ -313,10 +317,10 @@ fn stream_binary_tests() {
     }),
     it("streams 256 chunks of four equal bytes from 0 to 255", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/binary")
+      let request = create_request(Get, "/stream/binary")
 
       // Act
-      let response = stream_endpoints.stream_binary(request)
+      let response = stream_binary(request)
 
       // Assert
       response
@@ -332,10 +336,10 @@ fn stream_gzip_tests() {
   group("stream_gzip", [
     it("returns 200 with Content-Encoding gzip", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/gzip")
+      let request = create_request(Get, "/stream/gzip")
 
       // Act
-      let response = stream_endpoints.stream_gzip(request)
+      let response = stream_gzip(request)
 
       // Assert
       #(response.status, response.headers)
@@ -350,17 +354,17 @@ fn stream_gzip_tests() {
     }),
     it("streams one gzip stream of Chunk 1 to Chunk 5", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/gzip")
+      let request = create_request(Get, "/stream/gzip")
 
       // Act
-      let response = stream_endpoints.stream_gzip(request)
+      let response = stream_gzip(request)
 
       // Assert
       response
       |> should
       |> read_stream_chunks
       |> concatenate_chunks
-      |> decompress_with(zlib.gunzip)
+      |> decompress_with(gunzip)
       |> be_equal(<<"Chunk 1\nChunk 2\nChunk 3\nChunk 4\nChunk 5\n":utf8>>)
       |> or_fail_with("Expected five chunks after gunzip")
     }),
@@ -371,10 +375,10 @@ fn stream_deflate_tests() {
   group("stream_deflate", [
     it("returns 200 with Content-Encoding deflate", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/deflate")
+      let request = create_request(Get, "/stream/deflate")
 
       // Act
-      let response = stream_endpoints.stream_deflate(request)
+      let response = stream_deflate(request)
 
       // Assert
       #(response.status, response.headers)
@@ -389,17 +393,17 @@ fn stream_deflate_tests() {
     }),
     it("streams one deflate stream of Chunk 1 to Chunk 5", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/deflate")
+      let request = create_request(Get, "/stream/deflate")
 
       // Act
-      let response = stream_endpoints.stream_deflate(request)
+      let response = stream_deflate(request)
 
       // Assert
       response
       |> should
       |> read_stream_chunks
       |> concatenate_chunks
-      |> decompress_with(zlib.uncompress)
+      |> decompress_with(uncompress)
       |> be_equal(<<"Chunk 1\nChunk 2\nChunk 3\nChunk 4\nChunk 5\n":utf8>>)
       |> or_fail_with("Expected five chunks after inflate")
     }),
@@ -410,10 +414,10 @@ fn stream_unknown_encoding_tests() {
   group("stream_unknown_encoding", [
     it("returns 200 with Content-Encoding br", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/unknown-encoding")
+      let request = create_request(Get, "/stream/unknown-encoding")
 
       // Act
-      let response = stream_endpoints.stream_unknown_encoding(request)
+      let response = stream_unknown_encoding(request)
 
       // Assert
       #(response.status, response.headers)
@@ -425,10 +429,10 @@ fn stream_unknown_encoding_tests() {
     }),
     it("streams Raw 1 to Raw 5 without compression", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/stream/unknown-encoding")
+      let request = create_request(Get, "/stream/unknown-encoding")
 
       // Act
-      let response = stream_endpoints.stream_unknown_encoding(request)
+      let response = stream_unknown_encoding(request)
 
       // Assert
       response

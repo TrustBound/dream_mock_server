@@ -5,7 +5,7 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/option.{Some}
-import gleam/yielder
+import gleam/yielder.{take, to_list}
 
 /// Reads only the first `count` chunks of the `Stream` body of a response.
 /// Use it for a stream that fails after its first chunks. Fails when the
@@ -22,7 +22,7 @@ pub fn take_stream_chunks(
 
 fn take_from_body(body: Body, count: Int) -> MatchResult(List(BitArray)) {
   case body {
-    Stream(chunks) -> MatchOk(chunks |> yielder.take(count) |> yielder.to_list)
+    Stream(chunks) -> MatchOk(chunks |> take(count) |> to_list)
     _not_a_stream -> not_a_stream_failure()
   }
 }

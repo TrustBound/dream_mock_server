@@ -1,9 +1,9 @@
 //// Runs the mock server until the process stops, for `standalone.main`.
 
-import dream_mock_server/server
-import gleam/erlang/process
-import gleam/int
-import gleam/string
+import dream_mock_server/server.{start}
+import gleam/erlang/process.{sleep_forever}
+import gleam/int.{to_string}
+import gleam/string.{inspect}
 
 /// Starts the mock server with the built-in endpoints on a port, and waits
 /// forever.
@@ -24,14 +24,14 @@ import gleam/string
 /// that cannot start its server has nothing else to do, so it stops with an
 /// error.
 pub fn serve_forever(port: Int) -> Nil {
-  case server.start(port) {
-    Ok(_handle) -> process.sleep_forever()
+  case start(port) {
+    Ok(_handle) -> sleep_forever()
     Error(start_error) ->
       panic as {
         "The mock server cannot start on port "
-        <> int.to_string(port)
+        <> to_string(port)
         <> ": "
-        <> string.inspect(start_error)
+        <> inspect(start_error)
       }
   }
 }

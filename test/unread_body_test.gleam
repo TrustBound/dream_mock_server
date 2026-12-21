@@ -9,16 +9,16 @@
 //// that the server read, and gets a second answer.
 
 import dream_mock_server/config.{Exact, MockRoute}
-import dream_mock_server/server
+import dream_mock_server/server.{start, start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/http.{Exchange, ServerClosed, StillOpen}
+import fixtures/http.{Exchange, ServerClosed, StillOpen, raw_exchange}
 import fixtures/port
-import gleam/http as gleam_http
-import gleam/int
+import gleam/http.{Post} as _
+import gleam/int.{to_string}
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{byte_size}
 
 /// The request that the body bytes of each test spell out.
 const smuggled_request = "GET /text HTTP/1.1\r\nhost: localhost\r\n\r\n"
@@ -36,16 +36,16 @@ fn unread_body_tests() {
     it("built-in mode, no route: closes after the 404", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
       let exchange =
-        http.raw_exchange(
+        raw_exchange(
           port,
           head_with_length("POST", "/no-such-route"),
           smuggled_request,
         )
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       exchange
@@ -62,16 +62,12 @@ fn unread_body_tests() {
     it("built-in mode, POST to a GET endpoint: closes after the 404", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
       let exchange =
-        http.raw_exchange(
-          port,
-          head_with_length("POST", "/get"),
-          smuggled_request,
-        )
-      server.stop(handle)
+        raw_exchange(port, head_with_length("POST", "/get"), smuggled_request)
+      stop(handle)
 
       // Assert
       exchange
@@ -88,13 +84,13 @@ fn unread_body_tests() {
     it("built-in mode, chunked body, no route: closes after the 404", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let head =
         "POST /no-such-route HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
 
       // Act
-      let exchange = http.raw_exchange(port, head, smuggled_request)
-      server.stop(handle)
+      let exchange = raw_exchange(port, head, smuggled_request)
+      stop(handle)
 
       // Assert
       exchange
@@ -111,13 +107,13 @@ fn unread_body_tests() {
     it("a body larger than 10 MB: closes after the 400", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let head =
         "POST /post HTTP/1.1\r\nhost: localhost\r\ncontent-length: 10000001\r\n\r\n"
 
       // Act
-      let exchange = http.raw_exchange(port, head, smuggled_request)
-      server.stop(handle)
+      let exchange = raw_exchange(port, head, smuggled_request)
+      stop(handle)
 
       // Assert
       exchange
@@ -139,16 +135,12 @@ fn read_body_tests() {
     it("built-in mode, GET /json with a body: one answer", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
       let exchange =
-        http.raw_exchange(
-          port,
-          head_with_length("GET", "/json"),
-          smuggled_request,
-        )
-      server.stop(handle)
+        raw_exchange(port, head_with_length("GET", "/json"), smuggled_request)
+      stop(handle)
 
       // Assert
       exchange
@@ -165,17 +157,17 @@ fn read_body_tests() {
     it("config mode, no route: one 404", fn() {
       // Arrange
       let port = port.free_port()
-      let routes = [MockRoute("/hook", Exact, Some(gleam_http.Post), 202, "ok")]
-      let assert Ok(handle) = server.start_with_config(port, routes)
+      let routes = [MockRoute("/hook", Exact, Some(Post), 202, "ok")]
+      let assert Ok(handle) = start_with_config(port, routes)
 
       // Act
       let exchange =
-        http.raw_exchange(
+        raw_exchange(
           port,
           head_with_length("POST", "/no-such-route"),
           smuggled_request,
         )
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       exchange
@@ -192,17 +184,13 @@ fn read_body_tests() {
     it("config mode, a route that does not use the body: one answer", fn() {
       // Arrange
       let port = port.free_port()
-      let routes = [MockRoute("/hook", Exact, Some(gleam_http.Post), 202, "ok")]
-      let assert Ok(handle) = server.start_with_config(port, routes)
+      let routes = [MockRoute("/hook", Exact, Some(Post), 202, "ok")]
+      let assert Ok(handle) = start_with_config(port, routes)
 
       // Act
       let exchange =
-        http.raw_exchange(
-          port,
-          head_with_length("POST", "/hook"),
-          smuggled_request,
-        )
-      server.stop(handle)
+        raw_exchange(port, head_with_length("POST", "/hook"), smuggled_request)
+      stop(handle)
 
       // Assert
       exchange
@@ -226,13 +214,13 @@ fn control_tests() {
       fn() {
         // Arrange
         let port = port.free_port()
-        let assert Ok(handle) = server.start(port)
+        let assert Ok(handle) = start(port)
         let echo_request =
           "POST /post HTTP/1.1\r\nhost: localhost\r\ncontent-length: 5\r\n\r\nhello"
 
         // Act
-        let exchange = http.raw_exchange(port, echo_request, smuggled_request)
-        server.stop(handle)
+        let exchange = raw_exchange(port, echo_request, smuggled_request)
+        stop(handle)
 
         // Assert
         exchange
@@ -262,6 +250,6 @@ fn head_with_length(method: String, path: String) -> String {
   <> " "
   <> path
   <> " HTTP/1.1\r\nhost: localhost\r\ncontent-length: "
-  <> int.to_string(string.byte_size(smuggled_request))
+  <> to_string(byte_size(smuggled_request))
   <> "\r\n\r\n"
 }

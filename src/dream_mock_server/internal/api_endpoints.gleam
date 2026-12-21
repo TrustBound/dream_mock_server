@@ -8,19 +8,24 @@
 //// Every endpoint takes a `Request` and returns a `Response`. Most of them do
 //// not read the request.
 
-import dream_mock_server/compression
+import dream_mock_server/compression.{deflate_compress, gzip_compress}
 import dream_mock_server/internal/message.{
-  type Request, type Response, Bytes, Response, json_response, text_response,
+  type Request, type Response, Bytes, Response, find_header, json_response,
+  text_response,
 }
-import dream_mock_server/internal/path
-import dream_mock_server/views/api_view
-import gleam/bit_array
-import gleam/erlang/process
-import gleam/int
-import gleam/list
+import dream_mock_server/internal/path.{segments, strip_extension}
+import dream_mock_server/views/api_view.{
+  delete_to_json, error_to_json, get_to_json, patch_to_json, post_to_json,
+  put_to_json, simple_json_to_string, status_to_json, text_to_string,
+  uuid_to_json,
+}
+import gleam/bit_array.{to_string}
+import gleam/erlang/process.{sleep}
+import gleam/int.{parse}
+import gleam/list.{last}
 import gleam/option
 import gleam/result
-import gleam/string
+import gleam/string.{repeat}
 
 /// Handles `GET /get`: returns the path and the query string as JSON.
 ///
@@ -38,7 +43,7 @@ import gleam/string
 pub fn get(request: Request) -> Response {
   json_response(
     200,
-    api_view.get_to_json(request.path, option.unwrap(request.query, "")),
+    get_to_json(request.path, option.unwrap(request.query, "")),
   )
 }
 
@@ -60,7 +65,7 @@ pub fn get(request: Request) -> Response {
 /// When the body is not valid UTF-8 text, returns status 400 with the
 /// body `{"error":"Request body is not UTF-8 text"}`.
 pub fn post(request: Request) -> Response {
-  echo_text_body(request, 201, api_view.post_to_json)
+  echo_text_body(request, 201, post_to_json)
 }
 
 /// Handles `PUT /put`: echoes the request body as JSON.
@@ -81,7 +86,7 @@ pub fn post(request: Request) -> Response {
 /// When the body is not valid UTF-8 text, returns status 400 with the
 /// body `{"error":"Request body is not UTF-8 text"}`.
 pub fn put(request: Request) -> Response {
-  echo_text_body(request, 200, api_view.put_to_json)
+  echo_text_body(request, 200, put_to_json)
 }
 
 /// Handles `PATCH /patch`: echoes the request body as JSON.
@@ -102,23 +107,7 @@ pub fn put(request: Request) -> Response {
 /// When the body is not valid UTF-8 text, returns status 400 with the
 /// body `{"error":"Request body is not UTF-8 text"}`.
 pub fn patch(request: Request) -> Response {
-  echo_text_body(request, 200, api_view.patch_to_json)
-}
-
-/// Echo a text request body as JSON, or reply 400 when the body is not text
-fn echo_text_body(
-  request: Request,
-  status_code: Int,
-  format_echo: fn(String, String) -> String,
-) -> Response {
-  case bit_array.to_string(request.body) {
-    Ok(body) -> json_response(status_code, format_echo(request.path, body))
-    Error(Nil) ->
-      json_response(
-        400,
-        api_view.error_to_json("Request body is not UTF-8 text"),
-      )
-  }
+  echo_text_body(request, 200, patch_to_json)
 }
 
 /// Handles `DELETE /delete`: returns the method and the path as JSON.
@@ -132,7 +121,7 @@ fn echo_text_body(
 /// Status 200 with the `application/json` body
 /// `{"method":"DELETE","url":"/delete"}`.
 pub fn delete(request: Request) -> Response {
-  json_response(200, api_view.delete_to_json(request.path))
+  json_response(200, delete_to_json(request.path))
 }
 
 /// Handles `GET /status/:code`: returns a response with the status code of the path.
@@ -156,14 +145,13 @@ pub fn delete(request: Request) -> Response {
 /// an `application/json` body such as `{"error":"code must be an integer"}`.
 pub fn status(request: Request) -> Response {
   let code_segment =
-    path.segments(request.path)
-    |> list.last
+    segments(request.path)
+    |> last
     |> result.unwrap("")
-    |> path.strip_extension
-  case int.parse(code_segment) {
-    Ok(code) -> json_response(code, api_view.status_to_json(code))
-    Error(Nil) ->
-      json_response(400, api_view.error_to_json("code must be an integer"))
+    |> strip_extension
+  case parse(code_segment) {
+    Ok(code) -> json_response(code, status_to_json(code))
+    Error(Nil) -> json_response(400, error_to_json("code must be an integer"))
   }
 }
 
@@ -178,7 +166,7 @@ pub fn status(request: Request) -> Response {
 /// Status 200 with the `application/json` body
 /// `{"message":"Hello, World!","success":true}`.
 pub fn json_endpoint(_request: Request) -> Response {
-  json_response(200, api_view.simple_json_to_string())
+  json_response(200, simple_json_to_string())
 }
 
 /// Handles `GET /text`: returns a fixed plain-text greeting.
@@ -191,7 +179,7 @@ pub fn json_endpoint(_request: Request) -> Response {
 ///
 /// Status 200 with the `text/plain; charset=utf-8` body `Hello, World!`.
 pub fn text(_request: Request) -> Response {
-  text_response(200, api_view.text_to_string())
+  text_response(200, text_to_string())
 }
 
 /// Handles `GET /uuid`: returns a fixed UUID as JSON.
@@ -207,7 +195,7 @@ pub fn text(_request: Request) -> Response {
 /// Status 200 with the `application/json` body
 /// `{"uuid":"123e4567-e89b-12d3-a456-426614174000"}`.
 pub fn uuid(_request: Request) -> Response {
-  json_response(200, api_view.uuid_to_json())
+  json_response(200, uuid_to_json())
 }
 
 /// Handles `GET /large`: returns a body of about 1.1 MB.
@@ -225,7 +213,7 @@ pub fn uuid(_request: Request) -> Response {
 pub fn large(_request: Request) -> Response {
   // Generate ~1MB of text data
   let chunk = "This is a repeated line to create a large response body.\n"
-  let repeated = string.repeat(chunk, 20_000)
+  let repeated = repeat(chunk, 20_000)
   text_response(200, repeated)
 }
 
@@ -256,7 +244,7 @@ pub fn empty(_request: Request) -> Response {
 /// Status 200 with the `text/plain; charset=utf-8` body `Slow response`.
 pub fn slow(_request: Request) -> Response {
   // Wait 5 seconds before responding
-  process.sleep(5000)
+  sleep(5000)
   text_response(200, "Slow response")
 }
 
@@ -275,7 +263,7 @@ pub fn slow(_request: Request) -> Response {
 /// `Content-Type` value, or an empty body when the request has none.
 pub fn content_type(request: Request) -> Response {
   let content_type =
-    message.find_header(request, "content-type")
+    find_header(request, "content-type")
     |> result.unwrap("")
   text_response(200, content_type)
 }
@@ -293,7 +281,7 @@ pub fn content_type(request: Request) -> Response {
 /// Status 200 with the headers `Content-Type: text/plain` and
 /// `Content-Encoding: gzip`, and the gzip bytes of `Hello, World!` as the body.
 pub fn gzip(_request: Request) -> Response {
-  let body = compression.gzip_compress(<<"Hello, World!":utf8>>)
+  let body = gzip_compress(<<"Hello, World!":utf8>>)
   Response(
     status: 200,
     headers: [#("content-type", "text/plain"), #("content-encoding", "gzip")],
@@ -314,7 +302,7 @@ pub fn gzip(_request: Request) -> Response {
 /// Status 200 with the headers `Content-Type: text/plain` and
 /// `Content-Encoding: deflate`, and the zlib bytes of `Hello, World!` as the body.
 pub fn deflate(_request: Request) -> Response {
-  let body = compression.deflate_compress(<<"Hello, World!":utf8>>)
+  let body = deflate_compress(<<"Hello, World!":utf8>>)
   Response(
     status: 200,
     headers: [#("content-type", "text/plain"), #("content-encoding", "deflate")],
@@ -427,7 +415,7 @@ pub fn non_utf8_error(_request: Request) -> Response {
 /// value, or an empty body when the request has no `Accept-Encoding` header.
 pub fn echo_accept_encoding(request: Request) -> Response {
   let accept_encoding =
-    message.find_header(request, "accept-encoding")
+    find_header(request, "accept-encoding")
     |> result.unwrap("")
   text_response(200, accept_encoding)
 }
@@ -585,9 +573,22 @@ pub fn redirect_chain_2(_request: Request) -> Response {
 /// When the request has no `Host` header, the host is `localhost:9876`.
 pub fn redirect_absolute(request: Request) -> Response {
   let host =
-    message.find_header(request, "host")
+    find_header(request, "host")
     |> result.unwrap("localhost:9876")
   redirect_response(302, "http://" <> host <> "/text")
+}
+
+/// Echo a text request body as JSON, or reply 400 when the body is not text
+fn echo_text_body(
+  request: Request,
+  status_code: Int,
+  format_echo: fn(String, String) -> String,
+) -> Response {
+  case to_string(request.body) {
+    Ok(body) -> json_response(status_code, format_echo(request.path, body))
+    Error(Nil) ->
+      json_response(400, error_to_json("Request body is not UTF-8 text"))
+  }
 }
 
 fn redirect_response(status_code: Int, location: String) -> Response {
