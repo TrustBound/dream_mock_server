@@ -23,6 +23,7 @@ import dream_test/runner.{
   default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
 }
 import features/mock_server_feature
+import fixtures/scenario_http.{Http1, Http2}
 import guides/failures_test
 import guides/getting_started_test
 import guides/readers_tests_test.{
@@ -55,7 +56,8 @@ pub fn main() {
     standalone_test.tests(),
     snippets_test.tests(),
     integration_testing.tests(),
-    mock_server_feature.tests(),
+    mock_server_feature.tests(Http1),
+    mock_server_feature.tests(Http2),
     getting_started_test.tests(),
     failures_test.tests(),
     stand_in_test.tests(),

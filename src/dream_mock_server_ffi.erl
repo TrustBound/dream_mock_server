@@ -1,6 +1,6 @@
 -module(dream_mock_server_ffi).
 
--export([port_in_use/1, stop_supervisor/1]).
+-export([apply_tls/1, port_in_use/1, stop_supervisor/1]).
 
 %% Returns true when a process accepts TCP connections on the port of
 %% localhost (127.0.0.1), and false when the connection fails within 200 ms.
@@ -35,4 +35,12 @@ stop_supervisor(Pid) when is_pid(Pid) ->
         ok -> nil
     catch
         exit:_SupervisorIsAlreadyDown -> nil
+    end.
+
+%% Preserve the transport's failure without exposing certificate material.
+apply_tls(Configure) ->
+    try {ok, Configure()}
+    catch
+        error:#{gleam_error := panic, message := Message} ->
+            {error, Message}
     end.

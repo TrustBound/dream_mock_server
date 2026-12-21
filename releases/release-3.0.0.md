@@ -10,9 +10,11 @@ HTTP clients can still use the same endpoints, methods and response bodies. Glea
 
 The drop endpoint sends its two chunks then aborts the response before the terminating chunk. The standalone process now exits with a structured reason containing the port and the original OTP startup error.
 
+Use `start_with_tls` with a certificate chain and its private key to test secure clients against the built-in endpoints. It returns the same handle as `start`. The client must trust the issuer and verify localhost.
+
 ## Testing
 
-Run `gleam test` for the server suite. The loopback tests verify raw response bytes, individual chunks and premature close. Run `make check-snippets` to confirm that the examples match their tested sources.
+Run `gleam test` for the server suite. All 24 scenarios run on HTTP/1.1 and again on HTTP/2 over TLS. Negotiating HTTP/1.1 in the second run fails the test. The loopback tests verify raw response bytes, individual chunks and premature close. Run `make check-snippets` to confirm that the examples match their tested sources.
 
 ## Upgrading
 

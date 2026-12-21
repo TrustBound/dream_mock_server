@@ -8,6 +8,7 @@ import dream_test/gherkin/parser.{parse_file}
 import dream_test/gherkin/steps.{
   type StepContext, feature_suite, get_int, get_string, get_word,
 }
+import dream_test/gherkin/types.{Feature}
 import dream_test/matchers.{
   be_at_least, be_equal, be_greater_than, be_ok, contain_string, or_fail_with,
   should, start_with,
@@ -15,28 +16,39 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import fixtures/port
 import fixtures/scenario_http.{
-  invalid_json_lines, line_count, send, send_concurrently, single,
+  type Endpoint, type Protocol, Clear, Http1, Http2, Secure, create_identity,
+  invalid_json_lines, line_count, remove_identity, send, send_concurrently,
+  single,
 }
 import gleam/bit_array.{byte_size, to_string}
 import gleam/http/response.{type Response}
 import gleam/list.{drop, map, repeat, try_map}
 import gleam/option.{type Option, None, Some, to_result}
-import gleam/result.{map_error, replace_error, try}
+import gleam/result.{replace_error, try}
 import gleam/string.{inspect, lowercase}
+import snippets/secure_server.{start_secure_mock}
 
 /// The state of one scenario: the port and handle of its server while the
 /// server runs, and the responses of its When step.
 pub type World {
   World(
-    port: Int,
+    protocol: Protocol,
+    endpoint: Endpoint,
     server: Option(ServerHandle),
     responses: List(Response(BitArray)),
   )
 }
 
-pub fn tests() -> TestSuite {
+pub fn tests(protocol: Protocol) -> TestSuite {
   let steps =
-    steps.new(initial: World(port: 0, server: None, responses: []))
+    steps.new(
+      initial: World(
+        protocol: protocol,
+        endpoint: Clear(0),
+        server: None,
+        responses: [],
+      ),
+    )
     |> steps.given("the server is running on a free port", step_server_running)
     |> steps.when("I send a {word} request to {string}", step_send_request)
     |> steps.when(
@@ -84,15 +96,29 @@ pub fn tests() -> TestSuite {
     )
 
   let assert Ok(feature) = parse_file("test/features/mock_server.feature")
-  feature_suite(registry: steps, feature: feature)
+  let prefix = case protocol {
+    Http1 -> "HTTP/1.1"
+    Http2 -> "HTTP/2 over TLS"
+  }
+  feature_suite(
+    registry: steps,
+    feature: Feature(..feature, name: prefix <> " " <> feature.name),
+  )
 }
 
 // Given
 
 fn step_server_running(world: World, _context: StepContext) {
   let port = port.free_port()
-  use handle <- try(start(port) |> map_error(inspect))
-  Ok(World(..world, port: port, server: Some(handle)))
+  let endpoint = create_endpoint(port, world.protocol)
+  let started = start_endpoint(endpoint)
+  case started {
+    Ok(handle) -> Ok(World(..world, endpoint: endpoint, server: Some(handle)))
+    Error(reason) -> {
+      remove_identity(endpoint)
+      Error(inspect(reason))
+    }
+  }
 }
 
 // When
@@ -102,9 +128,10 @@ fn step_send_request(world: World, context: StepContext) {
   let sent = {
     use method <- try(get_word(context.captures, 0))
     use path <- try(get_string(context.captures, 1))
-    send(world.port, method, path)
+    send(world.endpoint, method, path)
   }
   stop(handle)
+  remove_identity(world.endpoint)
   use response <- try(sent)
   Ok(World(..world, server: None, responses: [response]))
 }
@@ -114,9 +141,10 @@ fn step_send_concurrent_requests(world: World, context: StepContext) {
   let sent = {
     use count <- try(get_int(context.captures, 0))
     use path <- try(get_string(context.captures, 1))
-    send_concurrently(world.port, repeat(path, count))
+    send_concurrently(world.endpoint, repeat(path, count))
   }
   stop(handle)
+  remove_identity(world.endpoint)
   use responses <- try(sent)
   Ok(World(..world, server: None, responses: responses))
 }
@@ -126,9 +154,10 @@ fn step_request_two_concurrently(world: World, context: StepContext) {
   let sent = {
     use first <- try(get_string(context.captures, 0))
     use second <- try(get_string(context.captures, 1))
-    send_concurrently(world.port, [first, second])
+    send_concurrently(world.endpoint, [first, second])
   }
   stop(handle)
+  remove_identity(world.endpoint)
   use responses <- try(sent)
   Ok(World(..world, server: None, responses: responses))
 }
@@ -274,4 +303,18 @@ fn step_second_line_count(world: World, context: StepContext) {
   |> should
   |> be_equal(expected)
   |> or_fail_with("Wrong number of lines")
+}
+
+fn create_endpoint(port, protocol) {
+  case protocol {
+    Http1 -> Clear(port)
+    Http2 -> create_identity(port)
+  }
+}
+
+fn start_endpoint(endpoint) {
+  case endpoint {
+    Clear(port) -> start(port)
+    Secure(port, certificate, key) -> start_secure_mock(port, certificate, key)
+  }
 }

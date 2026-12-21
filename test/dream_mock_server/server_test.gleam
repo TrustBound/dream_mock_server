@@ -2,7 +2,7 @@
 //// real HTTP connections on free ports.
 
 import dream_mock_server/config.{Exact, MockRoute}
-import dream_mock_server/server.{start, start_with_config, stop}
+import dream_mock_server/server.{start, start_with_config, start_with_tls, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -14,6 +14,24 @@ import gleam/otp/actor.{InitFailed}
 
 pub fn tests() -> TestSuite {
   describe("dream_mock_server/server", [
+    it("refuses a missing TLS identity before listening", fn() {
+      // Arrange
+      let port = port.free_port()
+
+      // Act
+      let started =
+        start_with_tls(
+          port,
+          certificate: "build/missing-cert",
+          key: "build/missing-key",
+        )
+
+      // Assert
+      started
+      |> should
+      |> be_equal(Error(InitFailed("Certificate and key file not found")))
+      |> or_fail_with("The certificate error should reach the caller")
+    }),
     start_tests(),
     start_with_config_tests(),
     stop_tests(),
