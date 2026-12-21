@@ -1,19 +1,18 @@
-import dream_mock_server/compression
-import dream_mock_server/internal/api_endpoints
-import dream_mock_server/internal/message.{
-  Bytes, Request, Response, json_response, text_response,
-}
+import dream_mock_server/compression.{bytes_to_deflate, bytes_to_gzip}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request as test_request
-import fixtures/response.{create_redirect_response} as _test_response
+import fixtures/request.{Request, create_request}
+import fixtures/response.{
+  Bytes, Response, create_redirect_response, json_response, text_response,
+}
+import fixtures/wire.{fetch}
 import gleam/http.{Delete, Get, Patch, Post, Put}
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{repeat}
 
 pub fn tests() -> TestSuite {
-  describe("dream_mock_server/internal/api_endpoints", [
+  describe("HTTP response bodies", [
     get_tests(),
     post_tests(),
     put_tests(),
@@ -33,11 +32,10 @@ fn get_tests() {
   group("get", [
     it("returns the path and query as JSON", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Get, "/get"), query: Some("a=1"))
+      let request = Request(..create_request(Get, "/get"), query: Some("a=1"))
 
       // Act
-      let response = api_endpoints.get(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -56,12 +54,12 @@ fn post_tests() {
     it("returns 201 with the text body echoed as JSON", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Post, "/post"), body: <<
+        Request(..create_request(Post, "/post"), body: <<
           "hi":utf8,
         >>)
 
       // Act
-      let response = api_endpoints.post(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -74,11 +72,10 @@ fn post_tests() {
     }),
     it("returns 400 when the body is not UTF-8 text", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Post, "/post"), body: <<255, 254>>)
+      let request = Request(..create_request(Post, "/post"), body: <<255, 254>>)
 
       // Act
-      let response = api_endpoints.post(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -96,11 +93,10 @@ fn put_tests() {
   group("put", [
     it("returns 200 with the text body echoed as JSON", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Put, "/put"), body: <<"hi":utf8>>)
+      let request = Request(..create_request(Put, "/put"), body: <<"hi":utf8>>)
 
       // Act
-      let response = api_endpoints.put(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -113,11 +109,10 @@ fn put_tests() {
     }),
     it("returns 400 when the body is not UTF-8 text", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Put, "/put"), body: <<255, 254>>)
+      let request = Request(..create_request(Put, "/put"), body: <<255, 254>>)
 
       // Act
-      let response = api_endpoints.put(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -136,12 +131,12 @@ fn patch_tests() {
     it("returns 200 with the text body echoed as JSON", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Patch, "/patch"), body: <<
+        Request(..create_request(Patch, "/patch"), body: <<
           "hi":utf8,
         >>)
 
       // Act
-      let response = api_endpoints.patch(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -155,13 +150,13 @@ fn patch_tests() {
     it("returns 400 when the body is not UTF-8 text", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Patch, "/patch"), body: <<
+        Request(..create_request(Patch, "/patch"), body: <<
           255,
           254,
         >>)
 
       // Act
-      let response = api_endpoints.patch(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -179,10 +174,10 @@ fn delete_tests() {
   group("delete", [
     it("returns 200 with the method and path as JSON", fn() {
       // Arrange
-      let request = test_request.create_request(Delete, "/delete")
+      let request = create_request(Delete, "/delete")
 
       // Act
-      let response = api_endpoints.delete(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -200,10 +195,10 @@ fn status_tests() {
   group("status", [
     it("returns the status code of the last path segment", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/status/418")
+      let request = create_request(Get, "/status/418")
 
       // Act
-      let response = api_endpoints.status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -213,10 +208,10 @@ fn status_tests() {
     }),
     it("returns 400 when the last path segment is not an integer", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/status/abc")
+      let request = create_request(Get, "/status/abc")
 
       // Act
-      let response = api_endpoints.status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -226,10 +221,10 @@ fn status_tests() {
     }),
     it("ignores a file extension on the code", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/status/418.json")
+      let request = create_request(Get, "/status/418.json")
 
       // Act
-      let response = api_endpoints.status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -244,10 +239,10 @@ fn simple_endpoint_tests() {
   group("simple endpoints", [
     it("json_endpoint returns the simple JSON object", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/json")
+      let request = create_request(Get, "/json")
 
       // Act
-      let response = api_endpoints.json_endpoint(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -260,10 +255,10 @@ fn simple_endpoint_tests() {
     }),
     it("text returns Hello, World! as plain text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/text")
+      let request = create_request(Get, "/text")
 
       // Act
-      let response = api_endpoints.text(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -273,10 +268,10 @@ fn simple_endpoint_tests() {
     }),
     it("uuid returns the fixed UUID as JSON", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/uuid")
+      let request = create_request(Get, "/uuid")
 
       // Act
-      let response = api_endpoints.uuid(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -289,24 +284,24 @@ fn simple_endpoint_tests() {
     }),
     it("large returns 20,000 copies of one line", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/large")
+      let request = create_request(Get, "/large")
       let line = "This is a repeated line to create a large response body.\n"
 
       // Act
-      let response = api_endpoints.large(request)
+      let response = fetch(request)
 
       // Assert
       response
       |> should
-      |> be_equal(text_response(200, string.repeat(line, 20_000)))
+      |> be_equal(text_response(200, repeat(line, 20_000)))
       |> or_fail_with("Expected 200 with the large body")
     }),
     it("empty returns an empty text body", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/empty")
+      let request = create_request(Get, "/empty")
 
       // Act
-      let response = api_endpoints.empty(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -316,10 +311,10 @@ fn simple_endpoint_tests() {
     }),
     it("slow returns Slow response after its delay", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/slow")
+      let request = create_request(Get, "/slow")
 
       // Act
-      let response = api_endpoints.slow(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -335,12 +330,12 @@ fn content_type_tests() {
     it("returns the Content-Type of the request", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Post, "/content-type"), headers: [
+        Request(..create_request(Post, "/content-type"), headers: [
           #("content-type", "application/xml"),
         ])
 
       // Act
-      let response = api_endpoints.content_type(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -350,10 +345,10 @@ fn content_type_tests() {
     }),
     it("returns an empty body when the request has no Content-Type", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/content-type")
+      let request = create_request(Post, "/content-type")
 
       // Act
-      let response = api_endpoints.content_type(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -368,10 +363,10 @@ fn compression_endpoint_tests() {
   group("compression endpoints", [
     it("gzip returns Hello, World! gzip-compressed", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/gzip")
+      let request = create_request(Get, "/gzip")
 
       // Act
-      let response = api_endpoints.gzip(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -382,16 +377,16 @@ fn compression_endpoint_tests() {
           #("content-type", "text/plain"),
           #("content-encoding", "gzip"),
         ],
-        body: Bytes(compression.gzip_compress(<<"Hello, World!":utf8>>)),
+        body: Bytes(bytes_to_gzip(<<"Hello, World!":utf8>>)),
       ))
       |> or_fail_with("Expected the gzip response")
     }),
     it("deflate returns Hello, World! deflate-compressed", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/deflate")
+      let request = create_request(Get, "/deflate")
 
       // Act
-      let response = api_endpoints.deflate(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -402,16 +397,16 @@ fn compression_endpoint_tests() {
           #("content-type", "text/plain"),
           #("content-encoding", "deflate"),
         ],
-        body: Bytes(compression.deflate_compress(<<"Hello, World!":utf8>>)),
+        body: Bytes(bytes_to_deflate(<<"Hello, World!":utf8>>)),
       ))
       |> or_fail_with("Expected the deflate response")
     }),
     it("identity returns plain text with Content-Encoding identity", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/identity")
+      let request = create_request(Get, "/identity")
 
       // Act
-      let response = api_endpoints.identity(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -428,10 +423,10 @@ fn compression_endpoint_tests() {
     }),
     it("unknown_encoding returns raw text with Content-Encoding br", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/unknown-encoding")
+      let request = create_request(Get, "/unknown-encoding")
 
       // Act
-      let response = api_endpoints.unknown_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -448,10 +443,10 @@ fn compression_endpoint_tests() {
     }),
     it("corrupted_gzip returns bytes that are not gzip", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/corrupted-gzip")
+      let request = create_request(Get, "/corrupted-gzip")
 
       // Act
-      let response = api_endpoints.corrupted_gzip(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -473,10 +468,10 @@ fn raw_body_endpoint_tests() {
   group("non_utf8_error", [
     it("returns 400 with a body that is not UTF-8", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/non-utf8-error")
+      let request = create_request(Get, "/non-utf8-error")
 
       // Act
-      let response = api_endpoints.non_utf8_error(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -496,15 +491,12 @@ fn echo_accept_encoding_tests() {
     it("returns the Accept-Encoding header of any letter case", fn() {
       // Arrange
       let request =
-        Request(
-          ..test_request.create_request(Get, "/echo-accept-encoding"),
-          headers: [
-            #("accept-encoding", "gzip, deflate"),
-          ],
-        )
+        Request(..create_request(Get, "/echo-accept-encoding"), headers: [
+          #("accept-encoding", "gzip, deflate"),
+        ])
 
       // Act
-      let response = api_endpoints.echo_accept_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -514,10 +506,10 @@ fn echo_accept_encoding_tests() {
     }),
     it("returns an empty body when there is no Accept-Encoding", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/echo-accept-encoding")
+      let request = create_request(Get, "/echo-accept-encoding")
 
       // Act
-      let response = api_endpoints.echo_accept_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -530,12 +522,12 @@ fn echo_accept_encoding_tests() {
 
 fn redirect_tests() {
   group("redirects", [
-    it("redirect_301 returns 301 to /text", fn() {
+    it("GET /redirect/301 returns 301 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/301")
+      let request = create_request(Get, "/redirect/301")
 
       // Act
-      let response = api_endpoints.redirect_301(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -543,12 +535,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(301, "/text"))
       |> or_fail_with("Expected 301 to /text")
     }),
-    it("redirect_302 returns 302 to /text", fn() {
+    it("GET /redirect/302 returns 302 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/302")
+      let request = create_request(Get, "/redirect/302")
 
       // Act
-      let response = api_endpoints.redirect_302(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -556,12 +548,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/text"))
       |> or_fail_with("Expected 302 to /text")
     }),
-    it("redirect_303 returns 303 to /text", fn() {
+    it("GET /redirect/303 returns 303 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/303")
+      let request = create_request(Get, "/redirect/303")
 
       // Act
-      let response = api_endpoints.redirect_303(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -569,12 +561,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(303, "/text"))
       |> or_fail_with("Expected 303 to /text")
     }),
-    it("redirect_307 returns 307 to /text", fn() {
+    it("GET /redirect/307 returns 307 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/307")
+      let request = create_request(Get, "/redirect/307")
 
       // Act
-      let response = api_endpoints.redirect_307(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -582,12 +574,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(307, "/text"))
       |> or_fail_with("Expected 307 to /text")
     }),
-    it("redirect_308 returns 308 to /text", fn() {
+    it("GET /redirect/308 returns 308 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/308")
+      let request = create_request(Get, "/redirect/308")
 
       // Act
-      let response = api_endpoints.redirect_308(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -595,12 +587,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(308, "/text"))
       |> or_fail_with("Expected 308 to /text")
     }),
-    it("redirect_chain returns 302 to /redirect/chain/2", fn() {
+    it("GET /redirect/chain returns 302 to /redirect/chain/2", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/chain")
+      let request = create_request(Get, "/redirect/chain")
 
       // Act
-      let response = api_endpoints.redirect_chain(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -608,12 +600,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/redirect/chain/2"))
       |> or_fail_with("Expected 302 to /redirect/chain/2")
     }),
-    it("redirect_chain_2 returns 302 to /text", fn() {
+    it("GET /redirect/chain/2 returns 302 to /text", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/redirect/chain/2")
+      let request = create_request(Get, "/redirect/chain/2")
 
       // Act
-      let response = api_endpoints.redirect_chain_2(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -621,18 +613,15 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/text"))
       |> or_fail_with("Expected 302 to /text")
     }),
-    it("redirect_absolute returns 302 to /text on the Host header", fn() {
+    it("GET /redirect/absolute returns 302 to /text on the Host header", fn() {
       // Arrange
       let request =
-        Request(
-          ..test_request.create_request(Get, "/redirect/absolute"),
-          headers: [
-            #("host", "example.test:8080"),
-          ],
-        )
+        Request(..create_request(Get, "/redirect/absolute"), headers: [
+          #("host", "example.test:8080"),
+        ])
 
       // Act
-      let response = api_endpoints.redirect_absolute(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -640,18 +629,24 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "http://example.test:8080/text"))
       |> or_fail_with("Expected 302 to the Host of the request")
     }),
-    it("redirect_absolute uses localhost:9876 when there is no Host", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/redirect/absolute")
+    it(
+      "GET /redirect/absolute preserves a localhost port in the Host header",
+      fn() {
+        // Arrange
+        let request =
+          Request(..create_request(Get, "/redirect/absolute"), headers: [
+            #("host", "localhost:9876"),
+          ])
 
-      // Act
-      let response = api_endpoints.redirect_absolute(request)
+        // Act
+        let response = fetch(request)
 
-      // Assert
-      response
-      |> should
-      |> be_equal(create_redirect_response(302, "http://localhost:9876/text"))
-      |> or_fail_with("Expected 302 to localhost:9876")
-    }),
+        // Assert
+        response
+        |> should
+        |> be_equal(create_redirect_response(302, "http://localhost:9876/text"))
+        |> or_fail_with("Expected 302 to localhost:9876")
+      },
+    ),
   ])
 }

@@ -4,35 +4,36 @@
 //// output file that the guide shows; the other tests assert the exact
 //// answer that the guide's text gives.
 
-import dream_mock_server/config.{type MockRoute}
-import dream_mock_server/server
+import dream_mock_server/config.{type MockRoute, Exact}
+import dream_mock_server/server.{start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/output_file
-import gleam/http.{type Method}
-import gleam/http/request
+import fixtures/output_file.{read, table}
+import gleam/http.{type Method, Delete, Get, Options, Post}
+import gleam/http/request.{set_method, to}
 import gleam/httpc
-import gleam/int
+import gleam/int.{to_string}
 import gleam/list
-import gleam/option
-import gleam/result
-import gleam/string
-import snippets/config_mode_method_specific
-import snippets/config_mode_ordering
+import gleam/option.{Some}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect}
+import snippets/config_mode_method_specific.{resource_routes}
+import snippets/config_mode_ordering.{api_routes}
 import snippets/guide_stand_in_ask.{type ChatError, ApiError, ask}
-import snippets/guide_stand_in_routes
+import snippets/guide_stand_in_routes.{
+  broken_routes, chat_routes, rate_limited_routes,
+}
 
 pub fn tests() -> TestSuite {
   describe("stand-in guide", [
     it("step 2: ask gets the reply of the chat routes", fn() {
       // Arrange
-      let assert Ok(stand_in) =
-        server.start_with_config(19_876, guide_stand_in_routes.chat_routes())
+      let assert Ok(stand_in) = start_with_config(19_876, chat_routes())
 
       // Act
       let answer = ask("http://localhost:19876", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       Ok(
@@ -43,7 +44,7 @@ pub fn tests() -> TestSuite {
         <> "\n",
       )
       |> should
-      |> be_equal(output_file.read("guide_stand_in_ask"))
+      |> be_equal(read("guide_stand_in_ask"))
       |> or_fail_with("Expected the reply of the output file")
     }),
     it("step 3: the failing routes give the errors of the guide", fn() {
@@ -51,8 +52,8 @@ pub fn tests() -> TestSuite {
       let server_error_routes = [
         config.MockRoute(
           path: "/v1/chat/completions",
-          path_match: config.Exact,
-          method: option.Some(http.Post),
+          path_match: Exact,
+          method: Some(Post),
           status: 500,
           body: "{\"error\":{\"message\":\"Internal error\"}}",
         ),
@@ -62,11 +63,11 @@ pub fn tests() -> TestSuite {
       let rows = [
         #(
           "ask against rate_limited_routes()",
-          ask_with_routes(19_877, guide_stand_in_routes.rate_limited_routes()),
+          ask_with_routes(19_877, rate_limited_routes()),
         ),
         #(
           "ask against broken_routes()",
-          ask_with_routes(19_878, guide_stand_in_routes.broken_routes()),
+          ask_with_routes(19_878, broken_routes()),
         ),
         #(
           "ask against a 500 route",
@@ -75,20 +76,14 @@ pub fn tests() -> TestSuite {
       ]
 
       // Assert
-      Ok(output_file.table(rows))
+      Ok(table(rows))
       |> should
-      |> be_equal(output_file.read("guide_stand_in_failing_routes"))
+      |> be_equal(read("guide_stand_in_failing_routes"))
       |> or_fail_with("Expected the errors of the output file")
     }),
     it("step 4: GET /resource gives 200", fn() {
       // Act
-      let answer =
-        send_with_routes(
-          19_862,
-          config_mode_method_specific.resource_routes(),
-          http.Get,
-          "/resource",
-        )
+      let answer = send_with_routes(19_862, resource_routes(), Get, "/resource")
 
       // Assert
       answer
@@ -99,12 +94,7 @@ pub fn tests() -> TestSuite {
     it("step 4: POST /resource gives 201", fn() {
       // Act
       let answer =
-        send_with_routes(
-          19_863,
-          config_mode_method_specific.resource_routes(),
-          http.Post,
-          "/resource",
-        )
+        send_with_routes(19_863, resource_routes(), Post, "/resource")
 
       // Assert
       answer
@@ -115,12 +105,7 @@ pub fn tests() -> TestSuite {
     it("step 4: DELETE /resource gives 404 Not found", fn() {
       // Act
       let answer =
-        send_with_routes(
-          19_864,
-          config_mode_method_specific.resource_routes(),
-          http.Delete,
-          "/resource",
-        )
+        send_with_routes(19_864, resource_routes(), Delete, "/resource")
 
       // Assert
       answer
@@ -130,34 +115,28 @@ pub fn tests() -> TestSuite {
     }),
     it("step 4: the exact route comes before the prefix route", fn() {
       // Arrange
-      let assert Ok(stand_in) =
-        server.start_with_config(19_865, config_mode_ordering.api_routes())
+      let assert Ok(stand_in) = start_with_config(19_865, api_routes())
 
       // Act
       let rows =
         list.map(
           ["/api/special", "/api/users", "/apiary", "/api/special?debug=1"],
           fn(path) {
-            #("GET " <> path, send(19_865, http.Get, path) |> status_and_body)
+            #("GET " <> path, send(19_865, Get, path) |> status_and_body)
           },
         )
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
-      Ok(output_file.table(rows))
+      Ok(table(rows))
       |> should
-      |> be_equal(output_file.read("guide_stand_in_route_order"))
+      |> be_equal(read("guide_stand_in_route_order"))
       |> or_fail_with("Expected the answers of the output file")
     }),
     it("step 4: an exact route does not match a trailing slash", fn() {
       // Act
       let answer =
-        send_with_routes(
-          19_869,
-          config_mode_method_specific.resource_routes(),
-          http.Get,
-          "/resource/",
-        )
+        send_with_routes(19_869, resource_routes(), Get, "/resource/")
 
       // Assert
       answer
@@ -168,12 +147,7 @@ pub fn tests() -> TestSuite {
     it("step 4: a GET to a POST route gives 404 Not found", fn() {
       // Act
       let answer =
-        send_with_routes(
-          19_870,
-          guide_stand_in_routes.chat_routes(),
-          http.Get,
-          "/v1/chat/completions",
-        )
+        send_with_routes(19_870, chat_routes(), Get, "/v1/chat/completions")
 
       // Assert
       answer
@@ -184,12 +158,7 @@ pub fn tests() -> TestSuite {
     it("routes: an OPTIONS request reaches the routes", fn() {
       // Act
       let answer =
-        send_with_routes(
-          19_871,
-          config_mode_ordering.api_routes(),
-          http.Options,
-          "/api/special",
-        )
+        send_with_routes(19_871, api_routes(), Options, "/api/special")
 
       // Assert
       answer
@@ -199,21 +168,20 @@ pub fn tests() -> TestSuite {
     }),
     it("limits: every route answers with the text/plain content type", fn() {
       // Arrange
-      let assert Ok(stand_in) =
-        server.start_with_config(19_872, guide_stand_in_routes.chat_routes())
+      let assert Ok(stand_in) = start_with_config(19_872, chat_routes())
       let assert Ok(http_request) =
-        request.to("http://localhost:19872/v1/chat/completions")
+        to("http://localhost:19872/v1/chat/completions")
 
       // Act
       let content_type =
         http_request
-        |> request.set_method(http.Post)
+        |> set_method(Post)
         |> httpc.send
-        |> result.replace_error(Nil)
-        |> result.try(fn(response) {
+        |> replace_error(Nil)
+        |> try(fn(response) {
           response_header(response.headers, "content-type")
         })
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       content_type
@@ -223,16 +191,11 @@ pub fn tests() -> TestSuite {
     }),
     it("limits: a request without authorization gets the answer", fn() {
       // Arrange
-      let assert [route] = guide_stand_in_routes.chat_routes()
+      let assert [route] = chat_routes()
 
       // Act
       let answer =
-        send_with_routes(
-          19_873,
-          guide_stand_in_routes.chat_routes(),
-          http.Post,
-          "/v1/chat/completions",
-        )
+        send_with_routes(19_873, chat_routes(), Post, "/v1/chat/completions")
 
       // Assert
       answer
@@ -242,13 +205,7 @@ pub fn tests() -> TestSuite {
     }),
     it("limits: a config mode server has no built-in endpoints", fn() {
       // Act
-      let answer =
-        send_with_routes(
-          19_874,
-          config_mode_ordering.api_routes(),
-          http.Get,
-          "/text",
-        )
+      let answer = send_with_routes(19_874, api_routes(), Get, "/text")
 
       // Assert
       answer
@@ -265,9 +222,9 @@ fn send_with_routes(
   method: Method,
   path: String,
 ) -> Result(#(Int, String), String) {
-  let assert Ok(stand_in) = server.start_with_config(port, routes)
+  let assert Ok(stand_in) = start_with_config(port, routes)
   let answer = send(port, method, path)
-  server.stop(stand_in)
+  stop(stand_in)
   answer
 }
 
@@ -276,19 +233,17 @@ fn send(
   method: Method,
   path: String,
 ) -> Result(#(Int, String), String) {
-  request.to("http://localhost:" <> int.to_string(port) <> path)
-  |> result.replace_error("Not a valid URL")
-  |> result.map(request.set_method(_, method))
-  |> result.try(fn(http_request) {
-    httpc.send(http_request) |> result.map_error(string.inspect)
-  })
+  to("http://localhost:" <> to_string(port) <> path)
+  |> replace_error("Not a valid URL")
+  |> result.map(set_method(_, method))
+  |> try(fn(http_request) { httpc.send(http_request) |> map_error(inspect) })
   |> result.map(fn(response) { #(response.status, response.body) })
 }
 
 /// Writes an answer as the guide does: the status and the body as a string.
 fn status_and_body(answer: Result(#(Int, String), String)) -> String {
   case answer {
-    Ok(#(status, body)) -> int.to_string(status) <> " " <> string.inspect(body)
+    Ok(#(status, body)) -> to_string(status) <> " " <> inspect(body)
     Error(message) -> message
   }
 }
@@ -296,10 +251,10 @@ fn status_and_body(answer: Result(#(Int, String), String)) -> String {
 /// Starts a stand-in with `routes`, asks it, stops it, and writes the
 /// answer as Gleam code.
 fn ask_with_routes(port: Int, routes: List(MockRoute)) -> String {
-  let assert Ok(stand_in) = server.start_with_config(port, routes)
+  let assert Ok(stand_in) = start_with_config(port, routes)
   let answer =
-    ask("http://localhost:" <> int.to_string(port), "test-key", "Say hello")
-  server.stop(stand_in)
+    ask("http://localhost:" <> to_string(port), "test-key", "Say hello")
+  stop(stand_in)
   answer_literal(answer)
 }
 
@@ -307,14 +262,14 @@ fn ask_with_routes(port: Int, routes: List(MockRoute)) -> String {
 /// of `ApiError`.
 fn answer_literal(answer: Result(String, ChatError)) -> String {
   case answer {
-    Ok(reply) -> "Ok(" <> string.inspect(reply) <> ")"
+    Ok(reply) -> "Ok(" <> inspect(reply) <> ")"
     Error(ApiError(status:, body:)) ->
       "Error(ApiError(status: "
-      <> int.to_string(status)
+      <> to_string(status)
       <> ", body: "
-      <> string.inspect(body)
+      <> inspect(body)
       <> "))"
-    Error(other_error) -> "Error(" <> string.inspect(other_error) <> ")"
+    Error(other_error) -> "Error(" <> inspect(other_error) <> ")"
   }
 }
 

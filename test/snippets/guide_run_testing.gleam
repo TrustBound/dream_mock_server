@@ -2,11 +2,11 @@
 ////
 //// The reader's test of the stand-in that the program runs.
 
-import dream_mock_server/server
+import dream_mock_server/server.{stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import snippets/guide_run_dev_stand_in
+import snippets/guide_run_dev_stand_in.{start}
 import snippets/guide_stand_in_ask.{ask}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,11 @@ pub fn tests() -> TestSuite {
     it("answers on port 4010", fn() {
       // Arrange
       // start returns when the stand-in answers, so no wait is needed
-      let assert Ok(stand_in) = guide_run_dev_stand_in.start()
+      let assert Ok(stand_in) = start()
 
       // Act
       let answer = ask("http://localhost:4010", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       answer

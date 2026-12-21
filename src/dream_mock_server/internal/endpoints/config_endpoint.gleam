@@ -8,12 +8,12 @@
 //// body.
 
 import dream_mock_server/config.{type MockRoute, type PathMatch, Exact, Prefix}
-import dream_mock_server/internal/message.{
-  type Request, type Response, text_response,
+import dream_mock_server/internal/http/message.{
+  type Request, type Response, handle_text_response,
 }
-import gleam/list
-import gleam/option
-import gleam/string
+import gleam/list.{find}
+import gleam/option.{None, Some}
+import gleam/string.{starts_with}
 
 /// Handles a request in config mode.
 ///
@@ -38,28 +38,31 @@ import gleam/string
 /// - `dream_mock_server/server.start_with_config`
 /// - `dream_mock_server/config.MockRoute`
 pub fn handle(request: Request, routes: List(MockRoute)) -> Response {
-  case list.find(routes, route_matches(request, _)) {
-    Ok(route) -> text_response(route.status, route.body)
-    Error(Nil) -> text_response(404, "Not found")
+  case find(routes, route_matches(request, _)) {
+    Ok(route) -> handle_text_response(route.status, route.body)
+    Error(Nil) -> handle_text_response(404, "Not found")
   }
 }
 
 fn route_matches(request: Request, route: MockRoute) -> Bool {
-  let path_matched = path_matches(request.path, route.path, route.path_match)
-  let method_matched = case route.method {
-    option.None -> True
-    option.Some(method) -> request.method == method
-  }
-  path_matched && method_matched
+  let path_matched = is_path_match(request.path, route.path, route.path_match)
+  path_matched && is_method_match(request, route)
 }
 
-fn path_matches(
+fn is_method_match(request: Request, route: MockRoute) -> Bool {
+  case route.method {
+    None -> True
+    Some(method) -> request.method == method
+  }
+}
+
+fn is_path_match(
   request_path: String,
   route_path: String,
   path_match: PathMatch,
 ) -> Bool {
   case path_match {
     Exact -> request_path == route_path
-    Prefix -> string.starts_with(request_path, route_path)
+    Prefix -> starts_with(request_path, route_path)
   }
 }

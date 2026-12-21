@@ -51,10 +51,7 @@ claim(Port) ->
 registry() ->
     case whereis(?REGISTRY) of
         undefined ->
-            Pid = spawn(fun() ->
-                group_leader(whereis(init), self()),
-                registry_loop(#{})
-            end),
+            Pid = spawn(fun start_registry/0),
             try register(?REGISTRY, Pid) of
                 true -> Pid
             catch
@@ -72,3 +69,7 @@ registry_loop(Claimed) ->
             From ! {Ref, not maps:is_key(Port, Claimed)},
             registry_loop(Claimed#{Port => true})
     end.
+
+start_registry() ->
+    group_leader(whereis(init), self()),
+    registry_loop(#{}).

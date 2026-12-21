@@ -3,9 +3,9 @@
 //// One prefix route for any method, started in config mode.
 
 import dream_mock_server/config.{type MockRoute, MockRoute, Prefix}
-import dream_mock_server/server
+import dream_mock_server/server.{type ServerHandle, start_with_config}
 import gleam/option.{None}
-import gleam/otp/actor
+import gleam/otp/actor.{type StartError}
 
 /// One route: path /v1/chat/completions (prefix match), any method, 200 + JSON body
 pub fn chat_completion_routes() -> List(MockRoute) {
@@ -20,10 +20,8 @@ pub fn chat_completion_routes() -> List(MockRoute) {
   ]
 }
 
-pub fn start_chat_mock(
-  port: Int,
-) -> Result(server.ServerHandle, actor.StartError) {
+pub fn start_chat_mock(port: Int) -> Result(ServerHandle, StartError) {
   // Point your proxy or client at http://localhost:<port>,
   // then call server.stop(handle).
-  server.start_with_config(port, chat_completion_routes())
+  start_with_config(port, chat_completion_routes())
 }

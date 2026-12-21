@@ -3,13 +3,11 @@
 //// One prefix route for any method, started with start_with_config.
 
 import dream_mock_server/config.{MockRoute, Prefix}
-import dream_mock_server/server
+import dream_mock_server/server.{type ServerHandle, start_with_config}
 import gleam/option.{None}
-import gleam/otp/actor
+import gleam/otp/actor.{type StartError}
 
-pub fn start_chat_mock(
-  port: Int,
-) -> Result(server.ServerHandle, actor.StartError) {
+pub fn start_chat_mock(port: Int) -> Result(ServerHandle, StartError) {
   let config = [
     MockRoute(
       path: "/v1/chat/completions",
@@ -22,5 +20,5 @@ pub fn start_chat_mock(
 
   // Run tests against http://127.0.0.1:<port>,
   // then call server.stop(handle).
-  server.start_with_config(port, config)
+  start_with_config(port, config)
 }

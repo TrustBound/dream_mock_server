@@ -1,17 +1,17 @@
-import dream_mock_server/internal/built_in_endpoints
-import dream_mock_server/views/index_view
+import dream_mock_server/views/index_view.{format_index}
 import dream_test/matchers.{be_equal, match_snapshot, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/list
-import gleam/string
+import fixtures/routes.{built_in_request_lines}
+import gleam/list.{filter}
+import gleam/string.{split}
 
 pub fn tests() -> TestSuite {
   describe("dream_mock_server/views/index_view", [
     group("format_index", [
       it("returns the endpoint documentation page", fn() {
         // Act
-        let page = index_view.format_index()
+        let page = format_index()
 
         // Assert
         page
@@ -21,13 +21,12 @@ pub fn tests() -> TestSuite {
       }),
       it("names every entry of the built-in endpoint table", fn() {
         // Arrange
-        let page_lines = string.split(index_view.format_index(), "\n")
+        let page_lines = split(format_index(), "\n")
 
         // Act
         let missing_lines =
-          built_in_endpoints.table()
-          |> list.map(built_in_endpoints.request_line)
-          |> list.filter(fn(request_line) {
+          built_in_request_lines()
+          |> filter(fn(request_line) {
             !list.contains(page_lines, "  " <> request_line)
           })
 
@@ -39,7 +38,7 @@ pub fn tests() -> TestSuite {
       }),
       it("says that /stream/error sends status 500 before its chunks", fn() {
         // Arrange
-        let page = index_view.format_index()
+        let page = format_index()
 
         // Act
         let has_line =
@@ -56,7 +55,7 @@ pub fn tests() -> TestSuite {
       }),
       it("names no fixed port", fn() {
         // Arrange
-        let page = index_view.format_index()
+        let page = format_index()
 
         // Act
         let has_fixed_port = string.contains(page, "localhost:3004")

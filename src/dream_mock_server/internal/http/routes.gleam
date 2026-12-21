@@ -25,7 +25,7 @@
 //// ## Built-in endpoints
 ////
 //// The built-in endpoints are the entries of
-//// `dream_mock_server/internal/built_in_endpoints.table`. The match checks
+//// `dream_mock_server/internal/endpoints/built_in_endpoints.table`. The match checks
 //// them in the order of that table. `GET /` answers with the page of
 //// `dream_mock_server/views/index_view.format_index`, which lists the same
 //// entries.
@@ -33,23 +33,25 @@
 //// ## Config mode
 ////
 //// In config mode every request goes to
-//// `dream_mock_server/internal/config_endpoint.handle`, for every path and
+//// `dream_mock_server/internal/endpoints/config_endpoint.handle`, for every path and
 //// every method, HEAD and OPTIONS included. The server reads the body of
 //// each request in config mode.
 
 import dream_mock_server/config.{type MockRoute}
-import dream_mock_server/internal/built_in_endpoints.{
-  type Handler, type Segment, Answer, ListEndpoints, Literal, Parameter,
+import dream_mock_server/internal/endpoints/built_in_endpoints.{
+  type BuiltInEndpoint, type Handler, type Segment, Answer, ListEndpoints,
+  Literal, Parameter, table,
 }
-import dream_mock_server/internal/config_endpoint
-import dream_mock_server/internal/message.{
-  type Request, type RequestHead, type Response, Bytes, Response, text_response,
+import dream_mock_server/internal/endpoints/config_endpoint.{handle}
+import dream_mock_server/internal/http/message.{
+  type Request, type RequestHead, type Response, Bytes, Response, add_body,
+  handle_text_response,
 }
-import dream_mock_server/internal/path
-import dream_mock_server/views/index_view
+import dream_mock_server/internal/http/path.{remove_extension}
+import dream_mock_server/views/index_view.{format_index}
 import gleam/http.{type Method}
-import gleam/list
-import gleam/result
+import gleam/list.{find}
+import gleam/result.{map}
 
 /// The largest request body that the server reads: 10 MB.
 pub const max_body_size = 10_000_000
@@ -78,27 +80,15 @@ pub type Endpoint =
 /// ## Returns
 ///
 /// The response of the endpoint that matches. When no endpoint matches,
-/// `route_not_found_response()`. When `read_body` returns `Error(Nil)`,
-/// `bad_request_response()`.
+/// `route_not_found_response()`. A failed read returns the HTTP error from the transport.
 pub fn answer(
   mode: Mode,
   head: RequestHead,
-  read_body: fn() -> Result(BitArray, Nil),
+  read_body: fn() -> Result(BitArray, Response),
 ) -> Response {
   case find_endpoint(mode, head.method, head.path) {
-    Ok(endpoint) -> answer_with_body(endpoint, head, read_body())
+    Ok(endpoint) -> handle_body(endpoint, head, read_body())
     Error(Nil) -> route_not_found_response()
-  }
-}
-
-fn answer_with_body(
-  endpoint: Endpoint,
-  head: RequestHead,
-  body: Result(BitArray, Nil),
-) -> Response {
-  case body {
-    Ok(bytes) -> endpoint(message.with_body(head, bytes))
-    Error(Nil) -> bad_request_response()
   }
 }
 
@@ -120,29 +110,7 @@ pub fn find_endpoint(
 ) -> Result(Endpoint, Nil) {
   case mode {
     BuiltInEndpoints -> find_built_in_endpoint(method, request_path)
-    ConfiguredRoutes(routes) -> Ok(config_endpoint.handle(_, routes))
-  }
-}
-
-fn find_built_in_endpoint(
-  method: Method,
-  request_path: String,
-) -> Result(Endpoint, Nil) {
-  let segments = path.segments(request_path)
-  built_in_endpoints.table()
-  |> list.find(fn(built_in_endpoint) {
-    built_in_endpoint.method == method
-    && pattern_matches(built_in_endpoint.pattern, segments)
-  })
-  |> result.map(fn(built_in_endpoint) {
-    handler_endpoint(built_in_endpoint.handler)
-  })
-}
-
-fn handler_endpoint(handler: Handler) -> Endpoint {
-  case handler {
-    ListEndpoints -> index
-    Answer(endpoint) -> endpoint
+    ConfiguredRoutes(routes) -> Ok(handle(_, routes))
   }
 }
 
@@ -161,23 +129,7 @@ fn handler_endpoint(handler: Handler) -> Endpoint {
 ///
 /// - `dream_mock_server/views/index_view.format_index`
 pub fn index(_request: Request) -> Response {
-  text_response(200, index_view.format_index())
-}
-
-fn pattern_matches(pattern: List(Segment), segments: List(String)) -> Bool {
-  case pattern, segments {
-    [], [] -> True
-    [Literal(name), ..pattern_rest], [segment, ..segments_rest] ->
-      literal_matches(name, segment)
-      && pattern_matches(pattern_rest, segments_rest)
-    [Parameter(_name), ..pattern_rest], [_segment, ..segments_rest] ->
-      pattern_matches(pattern_rest, segments_rest)
-    _pattern, _segments -> False
-  }
-}
-
-fn literal_matches(name: String, segment: String) -> Bool {
-  segment == name || path.strip_extension(segment) == name
+  handle_text_response(200, format_index())
 }
 
 /// The response when no endpoint matches a request.
@@ -186,7 +138,7 @@ fn literal_matches(name: String, segment: String) -> Bool {
 ///
 /// Status 404 with the `text/plain; charset=utf-8` body `Route not found`.
 pub fn route_not_found_response() -> Response {
-  text_response(404, "Route not found")
+  handle_text_response(404, "Route not found")
 }
 
 /// The response when the server cannot read the request body.
@@ -196,4 +148,56 @@ pub fn route_not_found_response() -> Response {
 /// Status 400 with no headers and an empty body.
 pub fn bad_request_response() -> Response {
   Response(status: 400, headers: [], body: Bytes(<<>>))
+}
+
+fn handle_body(
+  endpoint: Endpoint,
+  head: RequestHead,
+  body: Result(BitArray, Response),
+) -> Response {
+  case body {
+    Ok(bytes) -> endpoint(add_body(head, bytes))
+    Error(failure) -> failure
+  }
+}
+
+fn find_built_in_endpoint(
+  method: Method,
+  request_path: String,
+) -> Result(Endpoint, Nil) {
+  let segments = path.segments(request_path)
+  table()
+  |> find(is_endpoint_match(_, method, segments))
+  |> map(fn(built_in_endpoint) { handler_endpoint(built_in_endpoint.handler) })
+}
+
+fn handler_endpoint(handler: Handler) -> Endpoint {
+  case handler {
+    ListEndpoints -> index
+    Answer(endpoint) -> endpoint
+  }
+}
+
+fn is_pattern_match(pattern: List(Segment), segments: List(String)) -> Bool {
+  case pattern, segments {
+    [], [] -> True
+    [Literal(name), ..pattern_rest], [segment, ..segments_rest] ->
+      is_literal_match(name, segment)
+      && is_pattern_match(pattern_rest, segments_rest)
+    [Parameter(_name), ..pattern_rest], [_segment, ..segments_rest] ->
+      is_pattern_match(pattern_rest, segments_rest)
+    _pattern, _segments -> False
+  }
+}
+
+fn is_literal_match(name: String, segment: String) -> Bool {
+  segment == name || remove_extension(segment) == name
+}
+
+fn is_endpoint_match(
+  endpoint: BuiltInEndpoint,
+  method: Method,
+  parts: List(String),
+) -> Bool {
+  endpoint.method == method && is_pattern_match(endpoint.pattern, parts)
 }

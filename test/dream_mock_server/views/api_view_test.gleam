@@ -1,4 +1,8 @@
-import dream_mock_server/views/api_view
+import dream_mock_server/views/api_view.{
+  delete_to_json, error_to_json, get_to_json, patch_to_json, post_to_json,
+  put_to_json, simple_json_to_string, status_to_json, text_to_string,
+  uuid_to_json,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -8,7 +12,7 @@ pub fn tests() -> TestSuite {
     group("get_to_json", [
       it("returns the method, url, query and empty headers", fn() {
         // Act
-        let json = api_view.get_to_json("/get", "a=1&b=2")
+        let json = get_to_json("/get", "a=1&b=2")
 
         // Assert
         json
@@ -22,7 +26,7 @@ pub fn tests() -> TestSuite {
     group("post_to_json", [
       it("returns the method, url and data", fn() {
         // Act
-        let json = api_view.post_to_json("/post", "hello")
+        let json = post_to_json("/post", "hello")
 
         // Assert
         json
@@ -36,7 +40,7 @@ pub fn tests() -> TestSuite {
     group("put_to_json", [
       it("returns the method, url and data", fn() {
         // Act
-        let json = api_view.put_to_json("/put", "hello")
+        let json = put_to_json("/put", "hello")
 
         // Assert
         json
@@ -48,7 +52,7 @@ pub fn tests() -> TestSuite {
     group("patch_to_json", [
       it("returns the method, url and data", fn() {
         // Act
-        let json = api_view.patch_to_json("/patch", "hello")
+        let json = patch_to_json("/patch", "hello")
 
         // Assert
         json
@@ -62,7 +66,7 @@ pub fn tests() -> TestSuite {
     group("delete_to_json", [
       it("returns the method and url", fn() {
         // Act
-        let json = api_view.delete_to_json("/delete")
+        let json = delete_to_json("/delete")
 
         // Assert
         json
@@ -74,7 +78,7 @@ pub fn tests() -> TestSuite {
     group("status_to_json", [
       it("returns the status code", fn() {
         // Act
-        let json = api_view.status_to_json(418)
+        let json = status_to_json(418)
 
         // Assert
         json
@@ -86,7 +90,7 @@ pub fn tests() -> TestSuite {
     group("simple_json_to_string", [
       it("returns the hello message and success flag", fn() {
         // Act
-        let json = api_view.simple_json_to_string()
+        let json = simple_json_to_string()
 
         // Assert
         json
@@ -98,7 +102,7 @@ pub fn tests() -> TestSuite {
     group("uuid_to_json", [
       it("returns the fixed UUID", fn() {
         // Act
-        let json = api_view.uuid_to_json()
+        let json = uuid_to_json()
 
         // Assert
         json
@@ -110,7 +114,7 @@ pub fn tests() -> TestSuite {
     group("text_to_string", [
       it("returns Hello, World!", fn() {
         // Act
-        let text = api_view.text_to_string()
+        let text = text_to_string()
 
         // Assert
         text
@@ -122,7 +126,7 @@ pub fn tests() -> TestSuite {
     group("error_to_json", [
       it("returns the error message", fn() {
         // Act
-        let json = api_view.error_to_json("Something failed")
+        let json = error_to_json("Something failed")
 
         // Assert
         json

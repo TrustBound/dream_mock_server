@@ -2,12 +2,12 @@
 ////
 //// A test that runs against the mock server on a free port.
 
-import dream_mock_server/server
+import dream_mock_server/server.{start, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/int
-import snippets/http_helper
+import gleam/int.{to_string}
+import snippets/http_helper.{get}
 import snippets/port
 
 pub fn tests() -> TestSuite {
@@ -15,14 +15,12 @@ pub fn tests() -> TestSuite {
     it("streams ten chunks from /stream/fast", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(mock) = server.start(port)
+      let assert Ok(mock) = start(port)
 
       // Act: send the request to http://localhost:<port>
       let response =
-        http_helper.get(
-          "http://localhost:" <> int.to_string(port) <> "/stream/fast",
-        )
-      server.stop(mock)
+        get("http://localhost:" <> to_string(port) <> "/stream/fast")
+      stop(mock)
 
       // Assert
       response

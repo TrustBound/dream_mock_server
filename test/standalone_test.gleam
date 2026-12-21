@@ -8,20 +8,20 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/http
-import gleam/erlang/process
-import snippets/standalone_main
+import fixtures/http.{get_when_ready, url}
+import gleam/erlang/process.{kill}
+import snippets/standalone_main.{start_in_background}
 
 pub fn tests() -> TestSuite {
   describe("standalone", [
     group("main", [
       it("serves the built-in endpoints on port 3004", fn() {
         // Arrange
-        let server_process = standalone_main.start_in_background()
+        let server_process = start_in_background()
 
         // Act
-        let response = http.get_when_ready(http.url(3004, "/text"), 100)
-        process.kill(server_process)
+        let response = get_when_ready(url(3004, "/text"), 100)
+        kill(server_process)
 
         // Assert
         response

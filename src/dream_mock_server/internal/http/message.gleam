@@ -2,19 +2,19 @@
 ////
 //// The endpoints take a `Request` and return a `Response`. These types are
 //// plain data, so a test can call an endpoint without a socket. The module
-//// `dream_mock_server/internal/mist_adapter` converts between these types and
+//// `dream_mock_server/internal/http/mist_adapter` converts between these types and
 //// the types of `dream_http_server`.
 
 import gleam/http.{type Method}
-import gleam/list
+import gleam/list.{find}
 import gleam/option.{type Option}
-import gleam/result
-import gleam/string
+import gleam/result.{map}
+import gleam/string.{lowercase}
 import gleam/yielder.{type Yielder}
 
 /// The parts of a request that the server knows before it reads the body.
 ///
-/// `dream_mock_server/internal/routes.answer` uses them to find the endpoint.
+/// `dream_mock_server/internal/http/routes.answer` uses them to find the endpoint.
 /// The server reads the body only when an endpoint matches.
 pub type RequestHead {
   /// The method, path, query and headers of a request.
@@ -49,6 +49,8 @@ pub type Body {
   /// The server reads the next element only after it sent the previous one,
   /// so a `Yielder` that sleeps controls the timing of the chunks.
   Stream(Yielder(BitArray))
+  /// Close the connection without a terminating chunk once these bytes are sent.
+  InterruptedStream(Yielder(BitArray))
 }
 
 /// A response: the status, the headers and the body.
@@ -68,7 +70,7 @@ pub type Response {
 /// ## Returns
 ///
 /// A `Request` with the fields of `head` and `body`.
-pub fn with_body(head: RequestHead, body: BitArray) -> Request {
+pub fn add_body(head: RequestHead, body: BitArray) -> Request {
   Request(
     method: head.method,
     path: head.path,
@@ -90,10 +92,10 @@ pub fn with_body(head: RequestHead, body: BitArray) -> Request {
 /// `Ok` with the value of the first header with that name, or `Error(Nil)`
 /// when the request has no such header.
 pub fn find_header(request: Request, name: String) -> Result(String, Nil) {
-  let lowercase_name = string.lowercase(name)
+  let lowercase_name = lowercase(name)
   request.headers
-  |> list.find(fn(header) { string.lowercase(header.0) == lowercase_name })
-  |> result.map(fn(header) { header.1 })
+  |> find(is_named_header(_, lowercase_name))
+  |> map(get_value)
 }
 
 /// Creates a text response with `content-type: text/plain; charset=utf-8`.
@@ -106,7 +108,7 @@ pub fn find_header(request: Request, name: String) -> Result(String, Nil) {
 /// ## Returns
 ///
 /// A `Response` with the UTF-8 bytes of `body`.
-pub fn text_response(status: Int, body: String) -> Response {
+pub fn handle_text_response(status: Int, body: String) -> Response {
   Response(
     status: status,
     headers: [#("content-type", "text/plain; charset=utf-8")],
@@ -125,7 +127,7 @@ pub fn text_response(status: Int, body: String) -> Response {
 /// ## Returns
 ///
 /// A `Response` with the UTF-8 bytes of `body`.
-pub fn json_response(status: Int, body: String) -> Response {
+pub fn handle_json_response(status: Int, body: String) -> Response {
   Response(
     status: status,
     headers: [#("content-type", "application/json; charset=utf-8")],
@@ -144,7 +146,7 @@ pub fn json_response(status: Int, body: String) -> Response {
 /// ## Returns
 ///
 /// A `Response` with a `Stream` body.
-pub fn stream_response(
+pub fn handle_stream_response(
   status: Int,
   stream: Yielder(BitArray),
   content_type: String,
@@ -154,4 +156,12 @@ pub fn stream_response(
     headers: [#("content-type", content_type)],
     body: Stream(stream),
   )
+}
+
+fn is_named_header(header: #(String, String), name: String) -> Bool {
+  lowercase(header.0) == name
+}
+
+fn get_value(header: #(String, String)) -> String {
+  header.1
 }

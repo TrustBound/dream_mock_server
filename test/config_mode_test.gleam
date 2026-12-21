@@ -3,11 +3,11 @@
 //// filtering, status and body, and requests that match no route.
 
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute, Prefix}
-import dream_mock_server/server
+import dream_mock_server/server.{start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/http
+import fixtures/http.{get, raw_answer, raw_status_and_body, send, url}
 import fixtures/port
 import gleam/http.{Connect, Get, Head, Options, Other, Post, Trace} as _gleam_http
 import gleam/option.{None, Some}
@@ -19,11 +19,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/foo", Exact, None, 200, "exact-foo")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/foo"))
-        server.stop(handle)
+        let response = get(url(port, "/foo"))
+        stop(handle)
 
         // Assert
         response
@@ -35,11 +35,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/foo", Exact, None, 200, "ok")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/foo/bar"))
-        server.stop(handle)
+        let response = get(url(port, "/foo/bar"))
+        stop(handle)
 
         // Assert
         response
@@ -51,11 +51,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/api", Prefix, None, 200, "api")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/api"))
-        server.stop(handle)
+        let response = get(url(port, "/api"))
+        stop(handle)
 
         // Assert
         response
@@ -67,11 +67,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/api", Prefix, None, 200, "api")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/api/v1/chat"))
-        server.stop(handle)
+        let response = get(url(port, "/api/v1/chat"))
+        stop(handle)
 
         // Assert
         response
@@ -83,11 +83,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/api", Prefix, None, 200, "api")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/other"))
-        server.stop(handle)
+        let response = get(url(port, "/other"))
+        stop(handle)
 
         // Assert
         response
@@ -104,11 +104,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/api/special", Exact, None, 200, "special"),
           MockRoute("/api", Prefix, None, 200, "api"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/api/special"))
-        server.stop(handle)
+        let response = get(url(port, "/api/special"))
+        stop(handle)
 
         // Assert
         response
@@ -123,11 +123,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/api/special", Exact, None, 200, "special"),
           MockRoute("/api", Prefix, None, 200, "api"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/api/other"))
-        server.stop(handle)
+        let response = get(url(port, "/api/other"))
+        stop(handle)
 
         // Assert
         response
@@ -141,11 +141,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/any", Exact, None, 200, "ok")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/any"))
-        server.stop(handle)
+        let response = get(url(port, "/any"))
+        stop(handle)
 
         // Assert
         response
@@ -157,11 +157,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/any", Exact, None, 200, "ok")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.send("POST", http.url(port, "/any"), "")
-        server.stop(handle)
+        let response = send("POST", url(port, "/any"), "")
+        stop(handle)
 
         // Assert
         response
@@ -175,11 +175,11 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/post-only", Exact, Some(Post), 201, "created"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.send("POST", http.url(port, "/post-only"), "")
-        server.stop(handle)
+        let response = send("POST", url(port, "/post-only"), "")
+        stop(handle)
 
         // Assert
         response
@@ -193,11 +193,11 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/post-only", Exact, Some(Post), 201, "created"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/post-only"))
-        server.stop(handle)
+        let response = get(url(port, "/post-only"))
+        stop(handle)
 
         // Assert
         response
@@ -212,11 +212,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/r", Exact, Some(Get), 200, "get"),
           MockRoute("/r", Exact, Some(Post), 201, "post"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/r"))
-        server.stop(handle)
+        let response = get(url(port, "/r"))
+        stop(handle)
 
         // Assert
         response
@@ -231,11 +231,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/r", Exact, Some(Get), 200, "get"),
           MockRoute("/r", Exact, Some(Post), 201, "post"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.send("POST", http.url(port, "/r"), "")
-        server.stop(handle)
+        let response = send("POST", url(port, "/r"), "")
+        stop(handle)
 
         // Assert
         response
@@ -251,13 +251,13 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/cache", Exact, Some(Other("PURGE")), 200, "purged"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "PURGE /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -269,13 +269,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/trace", Exact, Some(Trace), 200, "traced")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "TRACE /trace HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -287,13 +287,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/tunnel", Exact, Some(Connect), 200, "tunnel")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "CONNECT /tunnel HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -305,13 +305,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/cache", Exact, None, 200, "any")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "PURGE /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -323,13 +323,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/x", Exact, Some(Get), 200, "x")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "TRACE /x HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -341,13 +341,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/x", Exact, Some(Get), 200, "x")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "PURGE /x HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -361,13 +361,13 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/cache", Exact, Some(Other("PURGE")), 200, "purged"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "Purge /cache HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -379,13 +379,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/", Prefix, None, 200, "any")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
         let request =
           "CONNECT localhost:443 HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
         // Act
-        let answer = http.raw_status_and_body(port, request)
-        server.stop(handle)
+        let answer = raw_status_and_body(port, request)
+        stop(handle)
 
         // Assert
         answer
@@ -399,11 +399,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/created", Exact, None, 201, "created")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/created"))
-        server.stop(handle)
+        let response = get(url(port, "/created"))
+        stop(handle)
 
         // Assert
         response
@@ -415,11 +415,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/error", Exact, None, 500, "server error")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/error"))
-        server.stop(handle)
+        let response = get(url(port, "/error"))
+        stop(handle)
 
         // Assert
         response
@@ -431,11 +431,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = [MockRoute("/empty", Exact, None, 200, "")]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/empty"))
-        server.stop(handle)
+        let response = get(url(port, "/empty"))
+        stop(handle)
 
         // Assert
         response
@@ -449,11 +449,11 @@ pub fn tests() -> TestSuite {
         let routes = [
           MockRoute("/json", Exact, None, 200, "{\"key\":\"value\"}"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/json"))
-        server.stop(handle)
+        let response = get(url(port, "/json"))
+        stop(handle)
 
         // Assert
         response
@@ -470,11 +470,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/a", Exact, None, 200, "a"),
           MockRoute("/b", Exact, None, 200, "b"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/c"))
-        server.stop(handle)
+        let response = get(url(port, "/c"))
+        stop(handle)
 
         // Assert
         response
@@ -489,11 +489,11 @@ pub fn tests() -> TestSuite {
           MockRoute("/a", Exact, None, 200, "a"),
           MockRoute("/b", Exact, None, 200, "b"),
         ]
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/"))
-        server.stop(handle)
+        let response = get(url(port, "/"))
+        stop(handle)
 
         // Assert
         response
@@ -505,11 +505,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let port = port.free_port()
         let routes = []
-        let assert Ok(handle) = server.start_with_config(port, routes)
+        let assert Ok(handle) = start_with_config(port, routes)
 
         // Act
-        let response = http.get(http.url(port, "/anything"))
-        server.stop(handle)
+        let response = get(url(port, "/anything"))
+        stop(handle)
 
         // Assert
         response
@@ -704,13 +704,13 @@ fn raw_answer_with_routes(
   method_and_path: String,
 ) -> Result(String, String) {
   let port = port.free_port()
-  let assert Ok(handle) = server.start_with_config(port, routes)
+  let assert Ok(handle) = start_with_config(port, routes)
   let answer =
-    http.raw_answer(
+    raw_answer(
       port,
       method_and_path
         <> " HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n",
     )
-  server.stop(handle)
+  stop(handle)
   answer
 }

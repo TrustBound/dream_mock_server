@@ -41,7 +41,7 @@ gleam add --dev gleam_httpc
 
 The test modules use [dream_test](https://github.com/TrustBound/dream_test). Add it as a dev dependency, with the version range that this package tests with:
 
-### The dev dependency on dream_test <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/gleam.toml#L31-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The dev dependency on dream_test <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/gleam.toml#L31-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 [dev-dependencies]
@@ -68,13 +68,13 @@ A test can only point your code at the mock server if your code lets it. So the 
 
 Here's a small client function that gets a greeting from `<base_url>/text`:
 
-### Fetch a greeting from a base URL <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_getting_started_greeting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Fetch a greeting from a base URL <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_getting_started_greeting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/http/request
-import gleam/httpc
-import gleam/result
-import gleam/string
+import gleam/http/request.{to}
+import gleam/httpc.{send}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect}
 
 pub type GreetingError {
   /// The URL is not valid.
@@ -89,12 +89,10 @@ pub type GreetingError {
 /// of the real service, and your tests pass the URL of the mock server.
 pub fn fetch_greeting(base_url: String) -> Result(String, GreetingError) {
   let url = base_url <> "/text"
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error(BadUrl(url)),
-  )
-  use response <- result.try(
-    httpc.send(http_request)
-    |> result.map_error(fn(error) { RequestFailed(string.inspect(error)) }),
+  use http_request <- try(to(url) |> replace_error(BadUrl(url)))
+  use response <- try(
+    send(http_request)
+    |> map_error(fn(error) { RequestFailed(inspect(error)) }),
   )
   case response.status {
     200 -> Ok(response.body)
@@ -111,22 +109,22 @@ Your program calls `fetch_greeting` with the address of the real service, for ex
 
 Now start a server, run the code, and stop the server. This function does exactly that, for any test body that takes a base URL:
 
-### Run a test body against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/programmatic_mode.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run a test body against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/programmatic_mode.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
-import gleam/int
-import gleam/otp/actor
+import dream_mock_server/server.{start, stop}
+import gleam/int.{to_string}
+import gleam/otp/actor.{type StartError}
 
 pub fn with_mock_server(
   port: Int,
   test_body: fn(String) -> outcome,
-) -> Result(outcome, actor.StartError) {
-  case server.start(port) {
+) -> Result(outcome, StartError) {
+  case start(port) {
     Ok(handle) -> {
       // Make HTTP requests to the base URL, http://localhost:<port>
-      let outcome = test_body("http://localhost:" <> int.to_string(port))
-      server.stop(handle)
+      let outcome = test_body("http://localhost:" <> to_string(port))
+      stop(handle)
       Ok(outcome)
     }
     Error(start_error) -> Error(start_error)
@@ -142,7 +140,7 @@ Here's what each part does:
 
 Pass `fetch_greeting` from Step 1 as the test body:
 
-### The greeting from the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_getting_started_with_mock_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The greeting from the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_getting_started_with_mock_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 with_mock_server(19831, fetch_greeting)
@@ -163,42 +161,38 @@ A greeting tests the response side. Most bugs in client code are on the request 
 
 This function sends a JSON body with a POST request:
 
-### Send a JSON body <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_getting_started_post_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Send a JSON body <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_getting_started_post_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/http
-import gleam/http/request
-import gleam/httpc
-import gleam/json.{type Json}
-import gleam/result
-import gleam/string
+import gleam/http.{Post}
+import gleam/http/request.{set_body, set_header, set_method, to}
+import gleam/httpc.{send}
+import gleam/json.{type Json, object, to_string}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect}
 
 /// Sends `body` as JSON to `url` with a POST request. Returns the status and
 /// the body of the response.
 pub fn post_json(url: String, body: Json) -> Result(#(Int, String), String) {
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error("Not a valid URL: " <> url),
-  )
+  use http_request <- try(to(url) |> replace_error("Not a valid URL: " <> url))
   let http_request =
     http_request
-    |> request.set_method(http.Post)
-    |> request.set_header("content-type", "application/json")
-    |> request.set_body(json.to_string(body))
-  use response <- result.try(
-    httpc.send(http_request) |> result.map_error(string.inspect),
-  )
+    |> set_method(Post)
+    |> set_header("content-type", "application/json")
+    |> set_body(to_string(body))
+  use response <- try(send(http_request) |> map_error(inspect))
   Ok(#(response.status, response.body))
 }
 
 /// The JSON of a new note.
 pub fn note_json(text: String) -> Json {
-  json.object([#("text", json.string(text))])
+  object([#("text", json.string(text))])
 }
 ```
 
 When it sends `note_json("Buy milk")` to `/post`, it returns `Ok(#(201, body))`, and `body` is this JSON text:
 
-### The echo of the note <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_getting_started_note_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The echo of the note <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_getting_started_note_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 {"method":"POST","url":"/post","data":"{\"text\":\"Buy milk\"}"}
@@ -217,7 +211,7 @@ Sent to `/content-type`, the same function returns `Ok(#(200, "application/json"
 
 `server.start` fails when something already listens on the port: another test, a server you forgot to stop, or a program of your own. It returns an error, and `with_mock_server` passes it on. With another server on port 19832, the call from Step 2 returns:
 
-### The error of a port in use <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_getting_started_port_in_use.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The error of a port in use <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_getting_started_port_in_use.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 with_mock_server(19832, fetch_greeting)
@@ -228,7 +222,7 @@ The message names the port, so a failing test tells you which one to free. `serv
 
 The opposite case is your code, not the server: a request to a port where nothing listens. That's what your code sees when the real service is down, and you can test it without a server at all. `fetch_greeting("http://localhost:19833")` returns:
 
-### The error with no server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_getting_started_no_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The error with no server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_getting_started_no_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Error(RequestFailed("FailedToConnect(Posix(\"econnrefused\"), Posix(\"econnrefused\"))"))
@@ -240,11 +234,11 @@ The [Test how your client handles failures](https://github.com/TrustBound/dream_
 
 Here's a test module for `fetch_greeting` and `post_json`. Each test starts its own server, on its own port, and stops it before the assertion:
 
-### Test the client against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_getting_started_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test the client against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_getting_started_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
-import dream_mock_server/views/api_view
+import dream_mock_server/server.{start, stop}
+import dream_mock_server/views/api_view.{post_to_json}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -255,11 +249,11 @@ pub fn tests() -> TestSuite {
   describe("my client", [
     it("fetches the greeting", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_801)
+      let assert Ok(mock) = start(19_801)
 
       // Act
       let greeting = fetch_greeting("http://localhost:19801")
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       greeting
@@ -269,29 +263,27 @@ pub fn tests() -> TestSuite {
     }),
     it("sends the note as JSON", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_802)
+      let assert Ok(mock) = start(19_802)
 
       // Act
       let response =
         post_json("http://localhost:19802/post", note_json("Buy milk"))
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       response
       |> should
-      |> be_equal(
-        Ok(#(201, api_view.post_to_json("/post", "{\"text\":\"Buy milk\"}"))),
-      )
+      |> be_equal(Ok(#(201, post_to_json("/post", "{\"text\":\"Buy milk\"}"))))
       |> or_fail_with("Expected the server to echo the JSON body")
     }),
     it("sets the JSON content type", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_803)
+      let assert Ok(mock) = start(19_803)
 
       // Act
       let response =
         post_json("http://localhost:19803/content-type", note_json("Buy milk"))
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       response

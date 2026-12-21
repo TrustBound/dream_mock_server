@@ -2,11 +2,14 @@
 ////
 //// A client function that turns each kind of failure into its own error.
 
-import gleam/bit_array
-import gleam/http/request
+import gleam/bit_array.{to_string}
+import gleam/http/request.{set_body, to}
 import gleam/http/response.{type Response}
-import gleam/httpc
-import gleam/result
+import gleam/httpc.{
+  type HttpError, FailedToConnect, InvalidUtf8Response, ResponseTimeout,
+  configure, dispatch_bits, timeout,
+}
+import gleam/result.{map_error, replace_error, try}
 
 pub type FetchError {
   /// The URL is not valid.
@@ -26,31 +29,29 @@ pub type FetchError {
 /// Gets the text at `url`, and waits at most `timeout_ms` for the whole
 /// response.
 pub fn fetch_text(url: String, timeout_ms: Int) -> Result(String, FetchError) {
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error(BadUrl(url)),
+  use http_request <- try(to(url) |> replace_error(BadUrl(url)))
+  use response <- try(
+    configure()
+    |> timeout(timeout_ms)
+    |> dispatch_bits(set_body(http_request, <<>>))
+    |> map_error(describe_error),
   )
-  use response <- result.try(
-    httpc.configure()
-    |> httpc.timeout(timeout_ms)
-    |> httpc.dispatch_bits(request.set_body(http_request, <<>>))
-    |> result.map_error(describe_error),
-  )
-  use body <- result.try(check_status(response))
-  use body <- result.try(check_encoding(response, body))
-  bit_array.to_string(body) |> result.replace_error(NotText(body))
+  use body <- try(check_status(response))
+  use body <- try(check_encoding(response, body))
+  to_string(body) |> replace_error(NotText(body))
 }
 
-fn describe_error(error: httpc.HttpError) -> FetchError {
+fn describe_error(error: HttpError) -> FetchError {
   case error {
-    httpc.FailedToConnect(..) -> Unreachable
-    httpc.ResponseTimeout -> TimedOut
+    FailedToConnect(..) -> Unreachable
+    ResponseTimeout -> TimedOut
     // Only `httpc.dispatch` checks for UTF-8. `dispatch_bits` never does.
-    httpc.InvalidUtf8Response -> NotText(<<>>)
+    InvalidUtf8Response -> NotText(<<>>)
   }
 }
 
 fn check_status(response: Response(BitArray)) -> Result(BitArray, FetchError) {
-  case response.status >= 200 && response.status < 300 {
+  case is_success(response.status) {
     True -> Ok(response.body)
     False -> Error(Refused(status: response.status, body: response.body))
   }
@@ -64,4 +65,8 @@ fn check_encoding(
     Error(Nil) | Ok("identity") -> Ok(body)
     Ok(encoding) -> Error(UnsupportedEncoding(encoding))
   }
+}
+
+fn is_success(status: Int) -> Bool {
+  status >= 200 && status < 300
 }

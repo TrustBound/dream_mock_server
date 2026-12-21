@@ -61,14 +61,17 @@ A server that isn't there needs no endpoint at all: send the request to a port w
 
 Start with the client function. It gets the text at a URL, and turns each kind of failure into its own error, so the code that calls it can act on each one:
 
-### Fetch text and tell failures apart <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_failures_fetch_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Fetch text and tell failures apart <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_failures_fetch_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/bit_array
-import gleam/http/request
+import gleam/bit_array.{to_string}
+import gleam/http/request.{set_body, to}
 import gleam/http/response.{type Response}
-import gleam/httpc
-import gleam/result
+import gleam/httpc.{
+  type HttpError, FailedToConnect, InvalidUtf8Response, ResponseTimeout,
+  configure, dispatch_bits, timeout,
+}
+import gleam/result.{map_error, replace_error, try}
 
 pub type FetchError {
   /// The URL is not valid.
@@ -88,31 +91,29 @@ pub type FetchError {
 /// Gets the text at `url`, and waits at most `timeout_ms` for the whole
 /// response.
 pub fn fetch_text(url: String, timeout_ms: Int) -> Result(String, FetchError) {
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error(BadUrl(url)),
+  use http_request <- try(to(url) |> replace_error(BadUrl(url)))
+  use response <- try(
+    configure()
+    |> timeout(timeout_ms)
+    |> dispatch_bits(set_body(http_request, <<>>))
+    |> map_error(describe_error),
   )
-  use response <- result.try(
-    httpc.configure()
-    |> httpc.timeout(timeout_ms)
-    |> httpc.dispatch_bits(request.set_body(http_request, <<>>))
-    |> result.map_error(describe_error),
-  )
-  use body <- result.try(check_status(response))
-  use body <- result.try(check_encoding(response, body))
-  bit_array.to_string(body) |> result.replace_error(NotText(body))
+  use body <- try(check_status(response))
+  use body <- try(check_encoding(response, body))
+  to_string(body) |> replace_error(NotText(body))
 }
 
-fn describe_error(error: httpc.HttpError) -> FetchError {
+fn describe_error(error: HttpError) -> FetchError {
   case error {
-    httpc.FailedToConnect(..) -> Unreachable
-    httpc.ResponseTimeout -> TimedOut
+    FailedToConnect(..) -> Unreachable
+    ResponseTimeout -> TimedOut
     // Only `httpc.dispatch` checks for UTF-8. `dispatch_bits` never does.
-    httpc.InvalidUtf8Response -> NotText(<<>>)
+    InvalidUtf8Response -> NotText(<<>>)
   }
 }
 
 fn check_status(response: Response(BitArray)) -> Result(BitArray, FetchError) {
-  case response.status >= 200 && response.status < 300 {
+  case is_success(response.status) {
     True -> Ok(response.body)
     False -> Error(Refused(status: response.status, body: response.body))
   }
@@ -127,6 +128,10 @@ fn check_encoding(
     Ok(encoding) -> Error(UnsupportedEncoding(encoding))
   }
 }
+
+fn is_success(status: Int) -> Bool {
+  status >= 200 && status < 300
+}
 ```
 
 Here's what each part does:
@@ -138,7 +143,7 @@ Here's what each part does:
 
 Now point it at the status endpoints. `GET /status/:code` answers with any status you put in the path:
 
-### The results of the status endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_status_endpoints.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The results of the status endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_status_endpoints.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text(".../text", 2000)          -> Ok("Hello, World!")
@@ -153,7 +158,7 @@ The last line is worth a second look. `gleam_httpc` doesn't follow redirects unl
 
 Error pages come from proxies, load balancers and crashed servers, not only from the API you call. Some of them aren't UTF-8 text. `GET /non-utf8-error` answers status 400 with the text `Error: ` and then four bytes that aren't valid UTF-8:
 
-### The result of a body that isn't text <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_non_utf8_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The result of a body that isn't text <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_non_utf8_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text(".../non-utf8-error", 2000)
@@ -166,7 +171,7 @@ You get the status and every byte of the body. That's why `fetch_text` reads the
 
 A server that never answers is worse than one that fails, because your code waits for it. The fix is a timeout, and the test needs a server that's slower than the timeout. `GET /slow` waits 5 seconds before it answers:
 
-### The results of the slow endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_slow_endpoints.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The results of the slow endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_slow_endpoints.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text(".../slow", 1000)         -> Error(TimedOut)
@@ -183,7 +188,7 @@ Keep the timeouts in tests short. The test of `/slow` with a 1000 ms timeout tak
 
 When the service is down, or the address is wrong, there's no server to answer. You don't need an endpoint for that. Start and stop a server, so you know the port is free, and send the request there:
 
-### The result with no server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_no_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The result with no server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_no_server.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text("http://localhost:19849/text", 2000)  -> Error(Unreachable)
@@ -195,7 +200,7 @@ fetch_text("http://localhost:19849/text", 2000)  -> Error(Unreachable)
 
 A server can compress the body and say so in the `Content-Encoding` header. Your client either decompresses it, or must refuse it. Treating gzip bytes as text gives you garbage, not an error. `fetch_text` refuses every encoding except `identity`, and the endpoints check that:
 
-### The results of the encoding endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_encodings.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The results of the encoding endpoints <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_encodings.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text(".../identity", 2000)          -> Ok("Hello, World!")
@@ -207,42 +212,42 @@ fetch_text(".../gzip", 2000)              -> Error(UnsupportedEncoding("gzip"))
 
 If your client does decompress, test it against the exact bytes. The module `dream_mock_server/compression` has the functions that the endpoints use, so your test can build the same bytes. `GET /gzip` sends `Hello, World!` in one gzip body, and this function builds it:
 
-### Compress a body with gzip <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/compression_gzip.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Compress a body with gzip <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/compression_gzip.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/compression
+import dream_mock_server/compression.{bytes_to_gzip}
 
 /// The text `Hello, World!` as one gzip body.
 pub fn gzip_body() -> BitArray {
-  compression.gzip_compress(<<"Hello, World!":utf8>>)
+  bytes_to_gzip(<<"Hello, World!":utf8>>)
 }
 ```
 
-The raw body of `GET /gzip` is equal to `gzip_body()`. `compression.deflate_compress` builds the body of `GET /deflate` in the same way, in the zlib format that `Content-Encoding: deflate` uses.
+The raw body of `GET /gzip` is equal to `gzip_body()`. `compression.bytes_to_deflate` builds the body of `GET /deflate` in the same way, in the zlib format that `Content-Encoding: deflate` uses.
 
 The streaming endpoints compress the lines `Chunk 1` to `Chunk 5` as one stream, and send it in 6 chunks: one for each line, and a last one that ends the stream. Each chunk is flushed, so a client can decompress each one as it arrives. Joined in order, the chunks are equal to this:
 
-### Build the bytes of a gzip stream <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_failures_gzip_stream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Build the bytes of a gzip stream <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_failures_gzip_stream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/compression
-import gleam/bit_array
+import dream_mock_server/compression.{chunks_to_gzip}
+import gleam/bit_array.{concat}
 
 /// The body of `GET /stream/gzip`: the lines `Chunk 1` to `Chunk 5` as one
 /// gzip stream.
 pub fn expected_gzip_stream() -> BitArray {
-  compression.gzip_compress_chunks([
+  chunks_to_gzip([
     <<"Chunk 1\n":utf8>>,
     <<"Chunk 2\n":utf8>>,
     <<"Chunk 3\n":utf8>>,
     <<"Chunk 4\n":utf8>>,
     <<"Chunk 5\n":utf8>>,
   ])
-  |> bit_array.concat
+  |> concat
 }
 ```
 
-`compression.deflate_compress_chunks` does the same for `GET /stream/deflate`.
+`compression.chunks_to_deflate` does the same for `GET /stream/deflate`.
 
 For the failure case, `GET /corrupted-gzip` sends the text `this is not valid gzip data at all` with `Content-Encoding: gzip`. A client that decompresses must report it as an error, not crash.
 
@@ -257,7 +262,7 @@ The streaming endpoints send their body in chunks, with pauses between them. Two
 
 A client that reads the whole body sees `/stream/error` as a normal error status:
 
-### The result of a stream with an error status <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_failures_stream_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The result of a stream with an error status <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_failures_stream_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fetch_text(".../stream/error", 2000)
@@ -272,10 +277,10 @@ To test a client that streams, see the [Streaming a response](https://github.com
 
 Here's a test module for `fetch_text`, with one test for each failure. Each test starts a server on its own port, so the tests can run at the same time:
 
-### Test each failure of fetch_text <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_failures_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test each failure of fetch_text <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_failures_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
+import dream_mock_server/server.{start, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -287,11 +292,11 @@ pub fn tests() -> TestSuite {
   describe("fetch_text failures", [
     it("reports an error status with its body", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_811)
+      let assert Ok(mock) = start(19_811)
 
       // Act
       let fetched = fetch_text("http://localhost:19811/status/503", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -301,11 +306,11 @@ pub fn tests() -> TestSuite {
     }),
     it("keeps an error body that is not text", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_812)
+      let assert Ok(mock) = start(19_812)
 
       // Act
       let fetched = fetch_text("http://localhost:19812/non-utf8-error", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -317,12 +322,12 @@ pub fn tests() -> TestSuite {
     }),
     it("gives up on a slow server", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_813)
+      let assert Ok(mock) = start(19_813)
 
       // Act
       // The server waits 5 seconds before it answers /slow
       let fetched = fetch_text("http://localhost:19813/slow", 1000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -333,8 +338,8 @@ pub fn tests() -> TestSuite {
     it("reports a server that is not there", fn() {
       // Arrange
       // Start and stop a server, so that nothing listens on the port
-      let assert Ok(mock) = server.start(19_814)
-      server.stop(mock)
+      let assert Ok(mock) = start(19_814)
+      stop(mock)
 
       // Act
       let fetched = fetch_text("http://localhost:19814/text", 2000)
@@ -347,11 +352,11 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses an encoding it cannot read", fn() {
       // Arrange
-      let assert Ok(mock) = server.start(19_815)
+      let assert Ok(mock) = start(19_815)
 
       // Act
       let fetched = fetch_text("http://localhost:19815/unknown-encoding", 2000)
-      server.stop(mock)
+      stop(mock)
 
       // Assert
       fetched
@@ -371,7 +376,7 @@ Each test asserts the whole error value, with its status and its body. A test th
 
 **A test timeout shorter than the endpoint.** *Symptom:* the test runner stops a test of `/slow` or `/stream/slow` with its own timeout, before your client gives up. *Fix:* `/slow` takes 5 seconds and `/stream/slow` 10. Give your client a timeout well below that, as the examples do, or raise the timeout of your test runner.
 
-**Crash reports in the test output.** *Symptom:* each test of `/stream/drop` prints a long `CRASH REPORT` that names `stream_drop` and `intentional crash to drop connection`. *Fix:* nothing is broken. The endpoint stops its own process to close the connection, and Erlang logs that. The test result is what counts.
+**Crash reports in the test output.** *Symptom:* each test of `/stream/drop` prints a long `CRASH REPORT` that names `Simulated upstream disconnect after two chunks`. *Fix:* nothing is broken. The endpoint stops its own process to close the connection, and Erlang logs that. The test result is what counts.
 
 **Reading the body as text too early.** *Symptom:* a request to `/non-utf8-error` gives an error without a status, such as `InvalidUtf8Response`. *Fix:* get the body as bytes, check the status, and only then convert the body to text, as `fetch_text` does.
 

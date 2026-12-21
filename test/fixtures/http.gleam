@@ -1,24 +1,26 @@
 //// HTTP requests to a running mock server, for the server tests.
 
 import gleam/bit_array
-import gleam/erlang/process
+import gleam/erlang/process.{sleep}
 import gleam/int
-import gleam/list
-import gleam/result
-import gleam/string
+import gleam/list.{filter}
+import gleam/result.{is_error, unwrap}
+import gleam/string.{join, split, split_once, starts_with}
 
-@external(erlang, "http_test_ffi", "make_request_full")
-fn make_request_full(url: String) -> Result(#(Int, BitArray), BitArray)
+/// How a connection was at the end of a `raw_exchange`.
+pub type ConnectionEnding {
+  /// The server closed the connection.
+  ServerClosed
+  /// The connection was still open after two seconds with no byte.
+  StillOpen
+}
 
-@external(erlang, "http_test_ffi", "make_request_with_method")
-fn make_request_with_method(
-  url: String,
-  method: String,
-  body: String,
-) -> Result(#(Int, BitArray), BitArray)
-
-@external(erlang, "http_test_ffi", "raw_request")
-fn raw_request(port: Int, request: BitArray) -> Result(BitArray, BitArray)
+/// What a client got on one connection in a `raw_exchange`. Each answer is
+/// all the text that came, without its `date` header lines, and is `""`
+/// when no byte came.
+pub type Exchange {
+  Exchange(first_answer: String, later_answer: String, ending: ConnectionEnding)
+}
 
 /// Sends raw request text to the local server at `port`. Returns the
 /// status line of the answer, for example `HTTP/1.1 404 Not Found`, or the
@@ -58,28 +60,6 @@ pub fn raw_answer(port: Int, request: String) -> Result(String, String) {
   }
 }
 
-/// How a connection was at the end of a `raw_exchange`.
-pub type ConnectionEnding {
-  /// The server closed the connection.
-  ServerClosed
-  /// The connection was still open after two seconds with no byte.
-  StillOpen
-}
-
-/// What a client got on one connection in a `raw_exchange`. Each answer is
-/// all the text that came, without its `date` header lines, and is `""`
-/// when no byte came.
-pub type Exchange {
-  Exchange(first_answer: String, later_answer: String, ending: ConnectionEnding)
-}
-
-@external(erlang, "http_test_ffi", "raw_exchange")
-fn raw_exchange_bytes(
-  port: Int,
-  first: BitArray,
-  second: BitArray,
-) -> Result(#(BitArray, BitArray, Bool), BitArray)
-
 /// Sends `first` to the local server at `port` and reads what comes back
 /// until the server closes the connection or sends nothing for half a
 /// second. Then sends `second` on the same connection and reads again until
@@ -100,32 +80,6 @@ pub fn raw_exchange(
       ))
     Error(reason) -> Error(to_text(reason))
   }
-}
-
-fn connection_ending(closed: Bool) -> ConnectionEnding {
-  case closed {
-    True -> ServerClosed
-    False -> StillOpen
-  }
-}
-
-fn without_date_line(text: String) -> String {
-  string.split(text, "\r\n")
-  |> list.filter(fn(line) { !string.starts_with(line, "date: ") })
-  |> string.join("\r\n")
-}
-
-fn status_line_and_body(text: String) -> #(String, String) {
-  let #(head, body) =
-    string.split_once(text, "\r\n\r\n")
-    |> result.unwrap(#(text, ""))
-  #(first_line(head), body)
-}
-
-fn first_line(text: String) -> String {
-  string.split(text, "\r\n")
-  |> list.first
-  |> result.unwrap("")
 }
 
 /// Returns the URL of `path` on the local server at `port`.
@@ -158,13 +112,60 @@ pub fn get_when_ready(
   url: String,
   attempts: Int,
 ) -> Result(#(Int, String), String) {
-  case get(url), attempts > 1 {
-    Error(_not_ready), True -> {
-      process.sleep(50)
+  let response = get(url)
+  case is_retryable(response, attempts) {
+    True -> {
+      sleep(50)
       get_when_ready(url, attempts - 1)
     }
-    response, _last_attempt -> response
+    False -> response
   }
+}
+
+@external(erlang, "http_test_ffi", "make_request_full")
+fn make_request_full(url: String) -> Result(#(Int, BitArray), BitArray)
+
+@external(erlang, "http_test_ffi", "make_request_with_method")
+fn make_request_with_method(
+  url: String,
+  method: String,
+  body: String,
+) -> Result(#(Int, BitArray), BitArray)
+
+@external(erlang, "http_test_ffi", "raw_request")
+fn raw_request(port: Int, request: BitArray) -> Result(BitArray, BitArray)
+
+@external(erlang, "http_test_ffi", "raw_exchange")
+fn raw_exchange_bytes(
+  port: Int,
+  first: BitArray,
+  second: BitArray,
+) -> Result(#(BitArray, BitArray, Bool), BitArray)
+
+fn connection_ending(closed: Bool) -> ConnectionEnding {
+  case closed {
+    True -> ServerClosed
+    False -> StillOpen
+  }
+}
+
+fn without_date_line(text: String) -> String {
+  split(text, "\r\n")
+  |> filter(fn(line) { !starts_with(line, "date: ") })
+  |> join("\r\n")
+}
+
+fn status_line_and_body(text: String) -> #(String, String) {
+  let #(head, body) =
+    split_once(text, "\r\n\r\n")
+    |> unwrap(#(text, ""))
+  #(first_line(head), body)
+}
+
+fn first_line(text: String) -> String {
+  split(text, "\r\n")
+  |> list.first
+  |> unwrap("")
 }
 
 fn to_status_and_text(
@@ -178,5 +179,9 @@ fn to_status_and_text(
 
 fn to_text(bits: BitArray) -> String {
   bit_array.to_string(bits)
-  |> result.unwrap("<not UTF-8>")
+  |> unwrap("<not UTF-8>")
+}
+
+fn is_retryable(response: Result(a, b), attempts: Int) -> Bool {
+  is_error(response) && attempts > 1
 }

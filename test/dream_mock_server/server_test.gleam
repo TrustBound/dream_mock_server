@@ -2,15 +2,15 @@
 //// real HTTP connections on free ports.
 
 import dream_mock_server/config.{Exact, MockRoute}
-import dream_mock_server/server
+import dream_mock_server/server.{start, start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/http
+import fixtures/http.{get, raw_status_and_body, send, url}
 import fixtures/port
-import gleam/int
+import gleam/int.{to_string}
 import gleam/option.{None}
-import gleam/otp/actor
+import gleam/otp/actor.{InitFailed}
 
 pub fn tests() -> TestSuite {
   describe("dream_mock_server/server", [
@@ -26,11 +26,11 @@ fn start_tests() {
     it("serves the built-in endpoints on the given port", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      let response = http.get(http.url(port, "/text"))
-      server.stop(handle)
+      let response = get(url(port, "/text"))
+      stop(handle)
 
       // Assert
       response
@@ -41,11 +41,11 @@ fn start_tests() {
     it("echoes a POST body as JSON", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      let response = http.send("POST", http.url(port, "/post"), "hello")
-      server.stop(handle)
+      let response = send("POST", url(port, "/post"), "hello")
+      stop(handle)
 
       // Assert
       response
@@ -59,16 +59,16 @@ fn start_tests() {
       // Arrange
       let first_port = port.free_port()
       let second_port = port.free_port()
-      let assert Ok(first_handle) = server.start(first_port)
-      let assert Ok(second_handle) = server.start(second_port)
+      let assert Ok(first_handle) = start(first_port)
+      let assert Ok(second_handle) = start(second_port)
 
       // Act
       let responses = #(
-        http.get(http.url(first_port, "/text")),
-        http.get(http.url(second_port, "/text")),
+        get(url(first_port, "/text")),
+        get(url(second_port, "/text")),
       )
-      server.stop(first_handle)
-      server.stop(second_handle)
+      stop(first_handle)
+      stop(second_handle)
 
       // Assert
       responses
@@ -79,13 +79,13 @@ fn start_tests() {
     it("starts again on a port after a stop", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(first_handle) = server.start(port)
-      server.stop(first_handle)
-      let assert Ok(second_handle) = server.start(port)
+      let assert Ok(first_handle) = start(port)
+      stop(first_handle)
+      let assert Ok(second_handle) = start(port)
 
       // Act
-      let response = http.get(http.url(port, "/text"))
-      server.stop(second_handle)
+      let response = get(url(port, "/text"))
+      stop(second_handle)
 
       // Assert
       response
@@ -96,19 +96,19 @@ fn start_tests() {
     it("returns InitFailed when the port is in use", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      let result = server.start(port)
-      server.stop(handle)
+      let result = start(port)
+      stop(handle)
 
       // Assert
       result
       |> should
       |> be_equal(
-        Error(actor.InitFailed(
+        Error(InitFailed(
           "Port "
-          <> int.to_string(port)
+          <> to_string(port)
           <> " already in use on localhost. Stop the process using that port or choose a different one.",
         )),
       )
@@ -117,11 +117,11 @@ fn start_tests() {
     it("closes the connection when /stream/drop crashes mid-stream", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      let response = http.get(http.url(port, "/stream/drop"))
-      server.stop(handle)
+      let response = get(url(port, "/stream/drop"))
+      stop(handle)
 
       // Assert
       response
@@ -138,11 +138,11 @@ fn start_with_config_tests() {
       // Arrange
       let port = port.free_port()
       let routes = [MockRoute("/x", Exact, None, 200, "x")]
-      let assert Ok(handle) = server.start_with_config(port, routes)
+      let assert Ok(handle) = start_with_config(port, routes)
 
       // Act
-      let response = http.get(http.url(port, "/x"))
-      server.stop(handle)
+      let response = get(url(port, "/x"))
+      stop(handle)
 
       // Assert
       response
@@ -153,19 +153,19 @@ fn start_with_config_tests() {
     it("returns InitFailed when the port is in use", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      let result = server.start_with_config(port, [])
-      server.stop(handle)
+      let result = start_with_config(port, [])
+      stop(handle)
 
       // Assert
       result
       |> should
       |> be_equal(
-        Error(actor.InitFailed(
+        Error(InitFailed(
           "Port "
-          <> int.to_string(port)
+          <> to_string(port)
           <> " already in use on localhost. Stop the process using that port or choose a different one.",
         )),
       )
@@ -175,11 +175,11 @@ fn start_with_config_tests() {
       // Arrange
       let port = port.free_port()
       let routes = [MockRoute("/x", Exact, None, 200, "x")]
-      let assert Ok(handle) = server.start_with_config(port, routes)
+      let assert Ok(handle) = start_with_config(port, routes)
 
       // Act
-      let response = http.get(http.url(port, "/text"))
-      server.stop(handle)
+      let response = get(url(port, "/text"))
+      stop(handle)
 
       // Assert
       response
@@ -191,13 +191,13 @@ fn start_with_config_tests() {
       // Arrange
       let port = port.free_port()
       let routes = [MockRoute("/x", Exact, None, 200, "x")]
-      let assert Ok(first_handle) = server.start_with_config(port, routes)
-      server.stop(first_handle)
-      let assert Ok(second_handle) = server.start_with_config(port, routes)
+      let assert Ok(first_handle) = start_with_config(port, routes)
+      stop(first_handle)
+      let assert Ok(second_handle) = start_with_config(port, routes)
 
       // Act
-      let response = http.get(http.url(port, "/x"))
-      server.stop(second_handle)
+      let response = get(url(port, "/x"))
+      stop(second_handle)
 
       // Assert
       response
@@ -213,11 +213,11 @@ fn stop_tests() {
     it("closes the port", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
 
       // Act
-      server.stop(handle)
-      let response = http.get(http.url(port, "/text"))
+      stop(handle)
+      let response = get(url(port, "/text"))
 
       // Assert
       response
@@ -228,11 +228,11 @@ fn stop_tests() {
     it("returns Nil for a server that is already stopped", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
-      server.stop(handle)
+      let assert Ok(handle) = start(port)
+      stop(handle)
 
       // Act
-      let result = server.stop(handle)
+      let result = stop(handle)
 
       // Assert
       result
@@ -248,13 +248,13 @@ fn method_tests() {
     it("answers 404 Route not found for DELETE /text", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let request =
         "DELETE /text HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -265,13 +265,13 @@ fn method_tests() {
     it("answers 404 Route not found for PURGE /text", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let request =
         "PURGE /text HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -282,13 +282,13 @@ fn method_tests() {
     it("answers 404 Route not found for TRACE /text", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let request =
         "TRACE /text HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -299,13 +299,13 @@ fn method_tests() {
     it("answers 404 Route not found for CONNECT /text", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let request =
         "CONNECT /text HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer
@@ -316,13 +316,13 @@ fn method_tests() {
     it("closes the connection for CONNECT to an authority", fn() {
       // Arrange
       let port = port.free_port()
-      let assert Ok(handle) = server.start(port)
+      let assert Ok(handle) = start(port)
       let request =
         "CONNECT localhost:443 HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n"
 
       // Act
-      let answer = http.raw_status_and_body(port, request)
-      server.stop(handle)
+      let answer = raw_status_and_body(port, request)
+      stop(handle)
 
       // Assert
       answer

@@ -1,7 +1,7 @@
 //// Joins stream chunks into one bit array.
 
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import gleam/bit_array
+import gleam/bit_array.{concat}
 
 /// Joins the chunks of a stream, in order, into one bit array.
 pub fn concatenate_chunks(
@@ -9,6 +9,6 @@ pub fn concatenate_chunks(
 ) -> MatchResult(BitArray) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(chunks) -> MatchOk(bit_array.concat(chunks))
+    MatchOk(chunks) -> MatchOk(concat(chunks))
   }
 }

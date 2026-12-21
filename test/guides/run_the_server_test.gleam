@@ -9,19 +9,21 @@
 //// same time. In this suite, the test of the port in use is in a group,
 //// which starts after the other tests stopped their servers.
 
-import dream_mock_server/server
+import dream_mock_server/server.{stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/output_file
-import gleam/dynamic/decode
-import gleam/erlang/atom
-import gleam/erlang/process
+import fixtures/output_file.{read, run_script}
+import gleam/dynamic/decode.{type Decoder, field, run, success}
+import gleam/erlang/process.{
+  type Down, Abnormal, ProcessDown, new_selector, select_specific_monitor,
+  selector_receive,
+}
 import gleam/list
-import gleam/result
-import gleam/string
+import gleam/result.{replace_error, unwrap}
+import gleam/string.{inspect, join, replace, split, starts_with}
 import snippets/guide_run_dev_stand_in
-import snippets/standalone_main
+import snippets/standalone_main.{start_in_background}
 
 /// The `date` header of the output file. The real header holds the time of
 /// the request, so the test puts this line in its place.
@@ -35,14 +37,14 @@ pub fn tests() -> TestSuite {
 
       // Act
       let #(exit_status, printed) =
-        output_file.run_script("scripts/try-the-built-in-server.sh")
-      server.stop(mock)
+        run_script("scripts/try-the-built-in-server.sh")
+      stop(mock)
 
       // Assert
       Ok(#(exit_status, with_shown_date(printed)))
       |> should
       |> be_equal(
-        output_file.read("guide_run_the_server_built_in")
+        read("guide_run_the_server_built_in")
         |> result.map(fn(shown) { #(0, shown) }),
       )
       |> or_fail_with("Expected the output file of the requests")
@@ -52,14 +54,14 @@ pub fn tests() -> TestSuite {
       let assert Ok(stand_in) = guide_run_dev_stand_in.start()
 
       // Act
-      let printed = output_file.run_script("scripts/try-the-stand-in.sh")
-      server.stop(stand_in)
+      let printed = run_script("scripts/try-the-stand-in.sh")
+      stop(stand_in)
 
       // Assert
       Ok(printed)
       |> should
       |> be_equal(
-        output_file.read("guide_run_the_server_stand_in")
+        read("guide_run_the_server_stand_in")
         |> result.map(fn(shown) { #(0, shown) }),
       )
       |> or_fail_with("Expected the output file of the request")
@@ -68,23 +70,23 @@ pub fn tests() -> TestSuite {
       it("standalone.main stops with the message of the guide", fn() {
         // Arrange
         let assert Ok(mock) = server.start(3004)
-        let runner = standalone_main.start_in_background()
+        let runner = start_in_background()
         let monitor = process.monitor(runner)
         let selector =
-          process.new_selector()
-          |> process.select_specific_monitor(monitor, panic_message)
+          new_selector()
+          |> select_specific_monitor(monitor, startup_message)
 
         // Act
-        let message = process.selector_receive(selector, 5000)
-        server.stop(mock)
+        let message = selector_receive(selector, 5000)
+        stop(mock)
 
         // Assert
         message
         |> result.map(fn(text) { text <> "\n" })
-        |> result.replace_error("The process did not stop")
+        |> replace_error("The process did not stop")
         |> should
-        |> be_equal(output_file.read("guide_run_the_server_port_in_use"))
-        |> or_fail_with("Expected the panic message of the output file")
+        |> be_equal(read("guide_run_the_server_port_in_use"))
+        |> or_fail_with("Expected the startup message of the output file")
       }),
     ]),
   ])
@@ -95,34 +97,29 @@ pub fn tests() -> TestSuite {
 /// place of the real one.
 fn with_shown_date(printed: String) -> String {
   printed
-  |> string.replace("\r\n", "\n")
-  |> string.split("\n")
+  |> replace("\r\n", "\n")
+  |> split("\n")
   |> list.map(fn(line) {
-    case string.starts_with(line, "date: ") {
+    case starts_with(line, "date: ") {
       True -> shown_date
       False -> line
     }
   })
-  |> string.join("\n")
+  |> join("\n")
 }
 
-/// The message of the panic that stopped a process.
-fn panic_message(down: process.Down) -> String {
+/// The message of the startup failure that stopped a process.
+fn startup_message(down: Down) -> String {
   case down {
-    process.ProcessDown(reason: process.Abnormal(reason), ..) ->
-      decode.run(reason, reason_decoder())
-      |> result.unwrap("No panic message in " <> string.inspect(reason))
-    other_down -> "The process stopped with " <> string.inspect(other_down)
+    ProcessDown(reason: Abnormal(reason), ..) ->
+      run(reason, reason_decoder())
+      |> unwrap("No startup message in " <> inspect(reason))
+    other_down -> "The process stopped with " <> inspect(other_down)
   }
 }
 
-/// Decodes the exit reason of a panic: a tuple of the error map of Gleam
-/// and the stack trace.
-fn reason_decoder() -> decode.Decoder(String) {
-  let error_decoder = {
-    use message <- decode.field(atom.create("message"), decode.string)
-    decode.success(message)
-  }
-  use message <- decode.field(0, error_decoder)
-  decode.success(message)
+/// Decode the printed message from the structured startup failure.
+fn reason_decoder() -> Decoder(String) {
+  use message <- field(0, decode.string)
+  success(message)
 }
