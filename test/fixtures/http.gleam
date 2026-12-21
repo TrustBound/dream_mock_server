@@ -4,7 +4,7 @@ import gleam/bit_array
 import gleam/erlang/process.{sleep}
 import gleam/int
 import gleam/list.{filter}
-import gleam/result.{unwrap}
+import gleam/result.{is_error, unwrap}
 import gleam/string.{join, split, split_once, starts_with}
 
 /// How a connection was at the end of a `raw_exchange`.
@@ -112,12 +112,13 @@ pub fn get_when_ready(
   url: String,
   attempts: Int,
 ) -> Result(#(Int, String), String) {
-  case get(url), attempts > 1 {
-    Error(_not_ready), True -> {
+  let response = get(url)
+  case is_retryable(response, attempts) {
+    True -> {
       sleep(50)
       get_when_ready(url, attempts - 1)
     }
-    response, _last_attempt -> response
+    False -> response
   }
 }
 
@@ -179,4 +180,8 @@ fn to_status_and_text(
 fn to_text(bits: BitArray) -> String {
   bit_array.to_string(bits)
   |> unwrap("<not UTF-8>")
+}
+
+fn is_retryable(response: Result(a, b), attempts: Int) -> Bool {
+  is_error(response) && attempts > 1
 }

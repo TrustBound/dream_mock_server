@@ -1,15 +1,16 @@
-//// Reads the first chunks of a streamed response body.
+//// Reads the chunks of an interrupted response body.
 
-import dream_mock_server/internal/message.{type Body, type Response, Stream}
+import gleam/list.{length}
+
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
+import fixtures/response.{type Body, type Response, Dropped}
 import gleam/option.{Some}
-import gleam/yielder.{take, to_list}
 
-/// Reads only the first `count` chunks of the `Stream` body of a response.
+/// Reads the `count` chunks of the `Dropped` body of a response.
 /// Use it for a stream that fails after its first chunks. Fails when the
-/// body is not a `Stream`.
+/// body is not a `Dropped`.
 pub fn take_stream_chunks(
   result: MatchResult(Response),
   count: Int,
@@ -22,18 +23,28 @@ pub fn take_stream_chunks(
 
 fn take_from_body(body: Body, count: Int) -> MatchResult(List(BitArray)) {
   case body {
-    Stream(chunks) -> MatchOk(chunks |> take(count) |> to_list)
-    _not_a_stream -> not_a_stream_failure()
+    Dropped(chunks) -> check_count(chunks, count)
+    _not_dropped -> not_dropped_failure()
   }
 }
 
-fn not_a_stream_failure() -> MatchResult(List(BitArray)) {
+fn not_dropped_failure() -> MatchResult(List(BitArray)) {
   MatchFailed(AssertionFailure(
     operator: "take_stream_chunks",
-    message: "Expected a Stream body",
+    message: "Expected a Dropped body",
     payload: Some(CustomMatcherFailure(
-      actual: "Body that is not a Stream",
-      description: "Body is not a Stream",
+      actual: "Body that is not a Dropped",
+      description: "Body is not a Dropped",
     )),
   ))
+}
+
+fn check_count(
+  chunks: List(BitArray),
+  count: Int,
+) -> MatchResult(List(BitArray)) {
+  case length(chunks) == count {
+    True -> MatchOk(chunks)
+    False -> not_dropped_failure()
+  }
 }

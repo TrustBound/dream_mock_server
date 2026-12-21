@@ -66,8 +66,8 @@ The `url` field holds the request path as the server got it, so `/post/` echoes 
 
 | Request | Status | Content-Type | Content-Encoding | Body |
 |:---|:---|:---|:---|:---|
-| `GET /gzip` | 200 | `text/plain` | `gzip` | `Hello, World!` compressed with gzip, the bytes of `compression.gzip_compress(<<"Hello, World!">>)` |
-| `GET /deflate` | 200 | `text/plain` | `deflate` | `Hello, World!` compressed in the zlib format, the bytes of `compression.deflate_compress(<<"Hello, World!">>)` |
+| `GET /gzip` | 200 | `text/plain` | `gzip` | `Hello, World!` compressed with gzip, the bytes of `compression.bytes_to_gzip(<<"Hello, World!">>)` |
+| `GET /deflate` | 200 | `text/plain` | `deflate` | `Hello, World!` compressed in the zlib format, the bytes of `compression.bytes_to_deflate(<<"Hello, World!">>)` |
 | `GET /identity` | 200 | `text/plain; charset=utf-8` | `identity` | `Hello, World!`, not compressed |
 | `GET /unknown-encoding` | 200 | `text/plain; charset=utf-8` | `br` | `raw-uncompressed-bytes`, not compressed |
 | `GET /corrupted-gzip` | 200 | `text/plain` | `gzip` | `this is not valid gzip data at all`, which isn't gzip |
@@ -87,7 +87,7 @@ Each redirect has a `Location` header, no `Content-Type` and an empty body.
 | `GET /redirect/308` | 308 | `/text` |
 | `GET /redirect/chain` | 302 | `/redirect/chain/2` |
 | `GET /redirect/chain/2` | 302 | `/text` |
-| `GET /redirect/absolute` | 302 | `http://<host>/text`, with the `Host` header of the request, or `localhost:9876` when the request has none |
+| `GET /redirect/absolute` | 302 | `http://<host>/text`, with the `Host` header of the request. A missing Host header causes HTTP 400 before routing. |
 
 ## Streams
 
@@ -107,33 +107,33 @@ Each stream sends its status and headers first, and then its chunks, with a paus
 | `GET /stream/deflate` | 200 | `text/plain`, with `Content-Encoding: deflate` | 6: the same lines as one zlib stream | 50 ms | About 0.3 s |
 | `GET /stream/unknown-encoding` | 200 | `text/plain`, with `Content-Encoding: br` | 5: `Raw 1\n` to `Raw 5\n`, not compressed | 50 ms | About 0.25 s |
 
-Joined in order, the chunks of `/stream/gzip` are the bytes of `compression.gzip_compress_chunks` for the five lines, and the chunks of `/stream/deflate` are the bytes of `compression.deflate_compress_chunks`. Each chunk is flushed, so a client can decompress each one as it arrives.
+Joined in order, the chunks of `/stream/gzip` are the bytes of `compression.chunks_to_gzip` for the five lines, and the chunks of `/stream/deflate` are the bytes of `compression.chunks_to_deflate`. Each chunk is flushed, so a client can decompress each one as it arrives.
 
-`/stream/drop` closes the connection by stopping the process that sends the response. The server logs a crash report with the message `intentional crash to drop connection` each time.
+`/stream/drop` closes the connection by stopping the process that sends the response. The server logs a crash report with the message `Simulated upstream disconnect after two chunks` each time.
 
 ## How streams are timed
 
 A streaming endpoint makes its chunks with a `Yielder`. The server takes one element, sends it as a chunk, and only then takes the next one. So a sleep inside the yielder sets the pause before each chunk. This is how `/stream/fast` makes its chunks:
 
-### Fast stream chunks <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/streaming_technique.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Fast stream chunks <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/streaming_technique.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/bit_array
-import gleam/erlang/process
-import gleam/int
-import gleam/yielder.{type Yielder}
+import gleam/bit_array.{from_string}
+import gleam/erlang/process.{sleep}
+import gleam/int.{to_string}
+import gleam/yielder.{type Yielder, map, range}
 
 /// The chunks of `GET /stream/fast`. The server sends one chunk for each
 /// element, and asks for the next element only after it sent the last one.
 pub fn fast_chunks() -> Yielder(BitArray) {
-  yielder.range(1, 10)
-  |> yielder.map(create_fast_chunk)
+  range(1, 10)
+  |> map(create_fast_chunk)
 }
 
 fn create_fast_chunk(number: Int) -> BitArray {
-  process.sleep(100)
-  let line = "Chunk " <> int.to_string(number) <> "\n"
-  bit_array.from_string(line)
+  sleep(100)
+  let line = "Chunk " <> to_string(number) <> "\n"
+  from_string(line)
 }
 ```
 

@@ -41,16 +41,18 @@ The API in this guide is shaped like a typical chat completion API: a POST to `/
 
 The client is your code, and it's the same in production and in tests. It takes the base URL as a parameter, as in [Getting started](https://github.com/TrustBound/dream_mock_server/blob/main/docs/guides/getting-started.md#step-1-give-your-code-a-base-url). In production that's the URL of the real API. In a test it's `http://localhost:<port>`:
 
-### Ask a chat completion API a question <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_stand_in_ask.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Ask a chat completion API a question <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_stand_in_ask.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/dynamic/decode
-import gleam/http
-import gleam/http/request
-import gleam/httpc
-import gleam/json
-import gleam/result
-import gleam/string
+import gleam/dynamic/decode.{at, list}
+import gleam/http.{Post}
+import gleam/http/request.{set_body, set_header, set_method, to}
+import gleam/httpc.{send}
+import gleam/json.{
+  type DecodeError, object, parse, preprocessed_array, to_string,
+}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{inspect}
 
 pub type ChatError {
   /// The URL is not valid.
@@ -62,7 +64,9 @@ pub type ChatError {
   /// The API answered with another status that is not 200.
   ApiError(status: Int, body: String)
   /// The API answered 200, but the body is not the JSON this code expects.
-  BadReply(body: String)
+  BadReply(body: String, reason: DecodeError)
+  /// The API returned an empty list of choices.
+  NoChoices(body: String)
 }
 
 /// Sends one question to the chat completion API at `base_url` and returns
@@ -73,51 +77,54 @@ pub fn ask(
   question: String,
 ) -> Result(String, ChatError) {
   let url = base_url <> "/v1/chat/completions"
-  use http_request <- result.try(
-    request.to(url) |> result.replace_error(BadUrl(url)),
-  )
+  use http_request <- try(to(url) |> replace_error(BadUrl(url)))
   let http_request =
     http_request
-    |> request.set_method(http.Post)
-    |> request.set_header("authorization", "Bearer " <> api_key)
-    |> request.set_header("content-type", "application/json")
-    |> request.set_body(question_json(question))
-  use response <- result.try(
-    httpc.send(http_request)
-    |> result.map_error(fn(error) { RequestFailed(string.inspect(error)) }),
+    |> set_method(Post)
+    |> set_header("authorization", "Bearer " <> api_key)
+    |> set_header("content-type", "application/json")
+    |> set_body(question_json(question))
+  use response <- try(
+    send(http_request)
+    |> map_error(fn(error) { RequestFailed(inspect(error)) }),
   )
-  case response.status {
-    200 -> first_answer(response.body)
+  get_answer(response.status, response.body)
+}
+
+fn get_answer(status: Int, body: String) -> Result(String, ChatError) {
+  case status {
+    200 -> first_answer(body)
     429 -> Error(RateLimited)
-    status -> Error(ApiError(status: status, body: response.body))
+    status -> Error(ApiError(status: status, body: body))
   }
 }
 
 fn question_json(question: String) -> String {
-  json.object([
+  object([
     #("model", json.string("example-model")),
     #(
       "messages",
-      json.preprocessed_array([
-        json.object([
+      preprocessed_array([
+        object([
           #("role", json.string("user")),
           #("content", json.string(question)),
         ]),
       ]),
     ),
   ])
-  |> json.to_string
+  |> to_string
 }
 
 fn first_answer(body: String) -> Result(String, ChatError) {
   let answers_decoder =
-    decode.at(
-      ["choices"],
-      decode.list(decode.at(["message", "content"], decode.string)),
-    )
-  case json.parse(body, answers_decoder) {
-    Ok([answer, ..]) -> Ok(answer)
-    Ok([]) | Error(_) -> Error(BadReply(body))
+    at(["choices"], list(at(["message", "content"], decode.string)))
+  use answers <- try(
+    parse(body, answers_decoder)
+    |> map_error(fn(reason) { BadReply(body, reason) }),
+  )
+  case answers {
+    [answer, ..] -> Ok(answer)
+    [] -> Error(NoChoices(body))
   }
 }
 ```
@@ -135,7 +142,7 @@ Each error case is a branch that the real API almost never takes on your machine
 
 A stand-in is a list of `MockRoute` values. Each one names a path, how the path matches, a method, and the status and body of the answer. This module holds the routes for this guide:
 
-### Routes for a chat completion stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_stand_in_routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Routes for a chat completion stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_stand_in_routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute}
@@ -186,7 +193,7 @@ pub fn broken_routes() -> List(MockRoute) {
 
 `chat_routes()` has one route: a POST to exactly `/v1/chat/completions` answers status 200 with a body in the shape of the real API. Start a server with it, and point `ask` at the server:
 
-### The reply of the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_stand_in_ask.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The reply of the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_stand_in_ask.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 server.start_with_config(19876, chat_routes())
@@ -207,11 +214,11 @@ Copy a real answer of the API into `body`, from its documentation or from a requ
 
 The routes of a server are fixed when it starts. To test a failure, start a stand-in whose routes fail. `rate_limited_routes()` and `broken_routes()` in the module above answer the same path with a 429 and with a body that isn't JSON. A route with status 500 works the same way:
 
-### The errors of the failing routes <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_stand_in_failing_routes.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The errors of the failing routes <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_stand_in_failing_routes.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 ask against rate_limited_routes()  -> Error(RateLimited)
-ask against broken_routes()        -> Error(BadReply("upstream connect error"))
+ask against broken_routes()        -> Error(BadReply("upstream connect error", UnexpectedByte("0x75")))
 ask against a 500 route            -> Error(ApiError(status: 500, body: "{\"error\":{\"message\":\"Internal error\"}}"))
 ```
 
@@ -221,7 +228,7 @@ One stand-in for each scenario keeps each test simple: the test names the scenar
 
 A real client often calls more than one endpoint of an API, or the same path with two methods. A stand-in can hold as many routes as you need. These routes give a different answer to GET and POST on the same path:
 
-### Routes for one path with two methods <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/config_mode_method_specific.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Routes for one path with two methods <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/config_mode_method_specific.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute}
@@ -242,7 +249,7 @@ pub fn resource_routes() -> List(MockRoute) {
 
 When routes overlap, order matters. The server checks the routes in list order and the first one that matches wins. So put a specific route before a broad `Prefix` route that also matches its path:
 
-### A specific route before a prefix route <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/config_mode_ordering.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A specific route before a prefix route <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/config_mode_ordering.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute, Prefix}
@@ -259,7 +266,7 @@ pub fn api_routes() -> List(MockRoute) {
 
 With these routes:
 
-### The answers of the routes <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_stand_in_route_order.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The answers of the routes <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_stand_in_route_order.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 GET /api/special          -> 200 "special"
@@ -292,7 +299,7 @@ A route with `None` matches every method, HEAD and OPTIONS included. A route wit
 
 A route with `Some(http.Options)` answers an OPTIONS request, for example a CORS preflight. A status 204 goes out with no body and no `content-length`:
 
-### Routes that answer a CORS preflight <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/config_mode_cors_preflight.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Routes that answer a CORS preflight <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/config_mode_cors_preflight.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute}
@@ -314,7 +321,7 @@ A route can't add headers, so the 204 has no `Access-Control-Allow-Origin` heade
 
 The server never changes a method into another method. A route with `Some(http.Trace)` matches only a TRACE request. For a method that isn't standard, give its name to `http.Other`. The name is case-sensitive, so `Other("PURGE")` matches `PURGE` and not `Purge`:
 
-### A route for a method that isn't standard <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/config_mode_custom_method.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A route for a method that isn't standard <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/config_mode_custom_method.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute}
@@ -344,13 +351,14 @@ Config mode answers with fixed text, and that's all it does. Know these limits b
 
 Here's a test module for `ask`, one test for each scenario:
 
-### Test ask against three stand-ins <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_stand_in_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test ask against three stand-ins <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_stand_in_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
+import dream_mock_server/server.{start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import gleam/json.{UnexpectedByte}
 import snippets/guide_stand_in_ask.{BadReply, RateLimited, ask}
 import snippets/guide_stand_in_routes.{
   broken_routes, chat_routes, rate_limited_routes,
@@ -360,11 +368,11 @@ pub fn tests() -> TestSuite {
   describe("ask", [
     it("returns the text of the first answer", fn() {
       // Arrange
-      let assert Ok(stand_in) = server.start_with_config(19_821, chat_routes())
+      let assert Ok(stand_in) = start_with_config(19_821, chat_routes())
 
       // Act
       let answer = ask("http://localhost:19821", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       answer
@@ -374,12 +382,11 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a rate limit", fn() {
       // Arrange
-      let assert Ok(stand_in) =
-        server.start_with_config(19_822, rate_limited_routes())
+      let assert Ok(stand_in) = start_with_config(19_822, rate_limited_routes())
 
       // Act
       let answer = ask("http://localhost:19822", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       answer
@@ -389,17 +396,18 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a body that is not the expected JSON", fn() {
       // Arrange
-      let assert Ok(stand_in) =
-        server.start_with_config(19_823, broken_routes())
+      let assert Ok(stand_in) = start_with_config(19_823, broken_routes())
 
       // Act
       let answer = ask("http://localhost:19823", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       answer
       |> should
-      |> be_equal(Error(BadReply("upstream connect error")))
+      |> be_equal(
+        Error(BadReply("upstream connect error", UnexpectedByte("0x75"))),
+      )
       |> or_fail_with("Expected the body to be reported")
     }),
   ])

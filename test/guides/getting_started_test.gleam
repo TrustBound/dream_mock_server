@@ -137,12 +137,23 @@ fn get_until_refused(
   url: String,
   attempts: Int,
 ) -> Result(#(Int, String), String) {
-  case get(url), attempts > 1 {
-    Error("econnrefused"), _more_attempts -> Error("econnrefused")
-    _still_up, True -> {
+  let response = get(url)
+  case response == Error("econnrefused") {
+    True -> response
+    False -> get_next_response(url, attempts, response)
+  }
+}
+
+fn get_next_response(
+  url: String,
+  attempts: Int,
+  response: Result(#(Int, String), String),
+) -> Result(#(Int, String), String) {
+  case attempts > 1 {
+    False -> response
+    True -> {
       sleep(50)
       get_until_refused(url, attempts - 1)
     }
-    last_result, False -> last_result
   }
 }

@@ -1,25 +1,18 @@
-import dream_mock_server/compression.{deflate_compress, gzip_compress}
-import dream_mock_server/internal/api_endpoints.{
-  content_type, corrupted_gzip, deflate, delete, echo_accept_encoding, empty,
-  get, gzip, identity, json_endpoint, large, non_utf8_error, patch, post, put,
-  redirect_301, redirect_302, redirect_303, redirect_307, redirect_308,
-  redirect_absolute, redirect_chain, redirect_chain_2, slow, status, text,
-  unknown_encoding, uuid,
-}
-import dream_mock_server/internal/message.{
-  Bytes, Request, Response, json_response, text_response,
-}
+import dream_mock_server/compression.{bytes_to_deflate, bytes_to_gzip}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request.{create_request}
-import fixtures/response.{create_redirect_response} as _test_response
+import fixtures/request.{Request, create_request}
+import fixtures/response.{
+  Bytes, Response, create_redirect_response, json_response, text_response,
+}
+import fixtures/wire.{fetch}
 import gleam/http.{Delete, Get, Patch, Post, Put}
 import gleam/option.{Some}
 import gleam/string.{repeat}
 
 pub fn tests() -> TestSuite {
-  describe("dream_mock_server/internal/api_endpoints", [
+  describe("HTTP response bodies", [
     get_tests(),
     post_tests(),
     put_tests(),
@@ -42,7 +35,7 @@ fn get_tests() {
       let request = Request(..create_request(Get, "/get"), query: Some("a=1"))
 
       // Act
-      let response = get(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -66,7 +59,7 @@ fn post_tests() {
         >>)
 
       // Act
-      let response = post(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -82,7 +75,7 @@ fn post_tests() {
       let request = Request(..create_request(Post, "/post"), body: <<255, 254>>)
 
       // Act
-      let response = post(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -103,7 +96,7 @@ fn put_tests() {
       let request = Request(..create_request(Put, "/put"), body: <<"hi":utf8>>)
 
       // Act
-      let response = put(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -119,7 +112,7 @@ fn put_tests() {
       let request = Request(..create_request(Put, "/put"), body: <<255, 254>>)
 
       // Act
-      let response = put(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -143,7 +136,7 @@ fn patch_tests() {
         >>)
 
       // Act
-      let response = patch(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -163,7 +156,7 @@ fn patch_tests() {
         >>)
 
       // Act
-      let response = patch(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -184,7 +177,7 @@ fn delete_tests() {
       let request = create_request(Delete, "/delete")
 
       // Act
-      let response = delete(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -205,7 +198,7 @@ fn status_tests() {
       let request = create_request(Get, "/status/418")
 
       // Act
-      let response = status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -218,7 +211,7 @@ fn status_tests() {
       let request = create_request(Get, "/status/abc")
 
       // Act
-      let response = status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -231,7 +224,7 @@ fn status_tests() {
       let request = create_request(Get, "/status/418.json")
 
       // Act
-      let response = status(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -249,7 +242,7 @@ fn simple_endpoint_tests() {
       let request = create_request(Get, "/json")
 
       // Act
-      let response = json_endpoint(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -265,7 +258,7 @@ fn simple_endpoint_tests() {
       let request = create_request(Get, "/text")
 
       // Act
-      let response = text(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -278,7 +271,7 @@ fn simple_endpoint_tests() {
       let request = create_request(Get, "/uuid")
 
       // Act
-      let response = uuid(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -295,7 +288,7 @@ fn simple_endpoint_tests() {
       let line = "This is a repeated line to create a large response body.\n"
 
       // Act
-      let response = large(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -308,7 +301,7 @@ fn simple_endpoint_tests() {
       let request = create_request(Get, "/empty")
 
       // Act
-      let response = empty(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -321,7 +314,7 @@ fn simple_endpoint_tests() {
       let request = create_request(Get, "/slow")
 
       // Act
-      let response = slow(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -342,7 +335,7 @@ fn content_type_tests() {
         ])
 
       // Act
-      let response = content_type(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -355,7 +348,7 @@ fn content_type_tests() {
       let request = create_request(Post, "/content-type")
 
       // Act
-      let response = content_type(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -373,7 +366,7 @@ fn compression_endpoint_tests() {
       let request = create_request(Get, "/gzip")
 
       // Act
-      let response = gzip(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -384,7 +377,7 @@ fn compression_endpoint_tests() {
           #("content-type", "text/plain"),
           #("content-encoding", "gzip"),
         ],
-        body: Bytes(gzip_compress(<<"Hello, World!":utf8>>)),
+        body: Bytes(bytes_to_gzip(<<"Hello, World!":utf8>>)),
       ))
       |> or_fail_with("Expected the gzip response")
     }),
@@ -393,7 +386,7 @@ fn compression_endpoint_tests() {
       let request = create_request(Get, "/deflate")
 
       // Act
-      let response = deflate(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -404,7 +397,7 @@ fn compression_endpoint_tests() {
           #("content-type", "text/plain"),
           #("content-encoding", "deflate"),
         ],
-        body: Bytes(deflate_compress(<<"Hello, World!":utf8>>)),
+        body: Bytes(bytes_to_deflate(<<"Hello, World!":utf8>>)),
       ))
       |> or_fail_with("Expected the deflate response")
     }),
@@ -413,7 +406,7 @@ fn compression_endpoint_tests() {
       let request = create_request(Get, "/identity")
 
       // Act
-      let response = identity(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -433,7 +426,7 @@ fn compression_endpoint_tests() {
       let request = create_request(Get, "/unknown-encoding")
 
       // Act
-      let response = unknown_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -453,7 +446,7 @@ fn compression_endpoint_tests() {
       let request = create_request(Get, "/corrupted-gzip")
 
       // Act
-      let response = corrupted_gzip(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -478,7 +471,7 @@ fn raw_body_endpoint_tests() {
       let request = create_request(Get, "/non-utf8-error")
 
       // Act
-      let response = non_utf8_error(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -503,7 +496,7 @@ fn echo_accept_encoding_tests() {
         ])
 
       // Act
-      let response = echo_accept_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -516,7 +509,7 @@ fn echo_accept_encoding_tests() {
       let request = create_request(Get, "/echo-accept-encoding")
 
       // Act
-      let response = echo_accept_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -529,12 +522,12 @@ fn echo_accept_encoding_tests() {
 
 fn redirect_tests() {
   group("redirects", [
-    it("redirect_301 returns 301 to /text", fn() {
+    it("GET /redirect/301 returns 301 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/301")
 
       // Act
-      let response = redirect_301(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -542,12 +535,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(301, "/text"))
       |> or_fail_with("Expected 301 to /text")
     }),
-    it("redirect_302 returns 302 to /text", fn() {
+    it("GET /redirect/302 returns 302 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/302")
 
       // Act
-      let response = redirect_302(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -555,12 +548,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/text"))
       |> or_fail_with("Expected 302 to /text")
     }),
-    it("redirect_303 returns 303 to /text", fn() {
+    it("GET /redirect/303 returns 303 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/303")
 
       // Act
-      let response = redirect_303(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -568,12 +561,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(303, "/text"))
       |> or_fail_with("Expected 303 to /text")
     }),
-    it("redirect_307 returns 307 to /text", fn() {
+    it("GET /redirect/307 returns 307 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/307")
 
       // Act
-      let response = redirect_307(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -581,12 +574,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(307, "/text"))
       |> or_fail_with("Expected 307 to /text")
     }),
-    it("redirect_308 returns 308 to /text", fn() {
+    it("GET /redirect/308 returns 308 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/308")
 
       // Act
-      let response = redirect_308(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -594,12 +587,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(308, "/text"))
       |> or_fail_with("Expected 308 to /text")
     }),
-    it("redirect_chain returns 302 to /redirect/chain/2", fn() {
+    it("GET /redirect/chain returns 302 to /redirect/chain/2", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/chain")
 
       // Act
-      let response = redirect_chain(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -607,12 +600,12 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/redirect/chain/2"))
       |> or_fail_with("Expected 302 to /redirect/chain/2")
     }),
-    it("redirect_chain_2 returns 302 to /text", fn() {
+    it("GET /redirect/chain/2 returns 302 to /text", fn() {
       // Arrange
       let request = create_request(Get, "/redirect/chain/2")
 
       // Act
-      let response = redirect_chain_2(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -620,7 +613,7 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "/text"))
       |> or_fail_with("Expected 302 to /text")
     }),
-    it("redirect_absolute returns 302 to /text on the Host header", fn() {
+    it("GET /redirect/absolute returns 302 to /text on the Host header", fn() {
       // Arrange
       let request =
         Request(..create_request(Get, "/redirect/absolute"), headers: [
@@ -628,7 +621,7 @@ fn redirect_tests() {
         ])
 
       // Act
-      let response = redirect_absolute(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -636,18 +629,24 @@ fn redirect_tests() {
       |> be_equal(create_redirect_response(302, "http://example.test:8080/text"))
       |> or_fail_with("Expected 302 to the Host of the request")
     }),
-    it("redirect_absolute uses localhost:9876 when there is no Host", fn() {
-      // Arrange
-      let request = create_request(Get, "/redirect/absolute")
+    it(
+      "GET /redirect/absolute preserves a localhost port in the Host header",
+      fn() {
+        // Arrange
+        let request =
+          Request(..create_request(Get, "/redirect/absolute"), headers: [
+            #("host", "localhost:9876"),
+          ])
 
-      // Act
-      let response = redirect_absolute(request)
+        // Act
+        let response = fetch(request)
 
-      // Assert
-      response
-      |> should
-      |> be_equal(create_redirect_response(302, "http://localhost:9876/text"))
-      |> or_fail_with("Expected 302 to localhost:9876")
-    }),
+        // Assert
+        response
+        |> should
+        |> be_equal(create_redirect_response(302, "http://localhost:9876/text"))
+        |> or_fail_with("Expected 302 to localhost:9876")
+      },
+    ),
   ])
 }

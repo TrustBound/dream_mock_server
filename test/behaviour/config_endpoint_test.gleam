@@ -1,15 +1,15 @@
 import dream_mock_server/config.{Exact, MockRoute, Prefix}
-import dream_mock_server/internal/config_endpoint.{handle}
-import dream_mock_server/internal/message.{text_response}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/request.{create_request}
+import fixtures/response.{text_response}
+import fixtures/wire.{fetch_from}
 import gleam/http.{Get, Post}
 import gleam/option.{None, Some}
 
 pub fn tests() -> TestSuite {
-  describe("dream_mock_server/internal/config_endpoint", [
+  describe("Configured routes", [
     group("handle", [
       it("returns the route of an exact path match", fn() {
         // Arrange
@@ -17,7 +17,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/foo")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -31,7 +31,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/foo/bar")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -47,7 +47,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/api/v1/chat")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -63,7 +63,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/other")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -79,7 +79,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Post, "/r")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -95,7 +95,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/r")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -112,7 +112,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/api/special")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -129,7 +129,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/api/other")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response
@@ -143,7 +143,7 @@ pub fn tests() -> TestSuite {
         let request = create_request(Get, "/anything")
 
         // Act
-        let response = handle(request, routes)
+        let response = fetch_from(request, routes)
 
         // Assert
         response

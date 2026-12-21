@@ -29,11 +29,11 @@ gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 gleam_yielder = ">= 1.1.0 and < 2.0.0"
 
 [dev-dependencies]
-dream_quality = "1.0.0"
-dream_standards = "1.0.0"
 dream_test = ">= 3.0.0 and < 4.0.0"
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 gleam_httpc = ">= 5.0.0 and < 6.0.0"
+dream_quality = "1.0.0"
+dream_standards = "1.0.0"
 
 [tools.dream_snippets]
 checked_from_version = "2.0.0"

@@ -1,9 +1,9 @@
-import dream_mock_server/internal/built_in_endpoints.{table}
 import dream_mock_server/views/index_view.{format_index}
 import dream_test/matchers.{be_equal, match_snapshot, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/list.{filter, map}
+import fixtures/routes.{built_in_request_lines}
+import gleam/list.{filter}
 import gleam/string.{split}
 
 pub fn tests() -> TestSuite {
@@ -25,8 +25,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let missing_lines =
-          table()
-          |> map(built_in_endpoints.request_line)
+          built_in_request_lines()
           |> filter(fn(request_line) {
             !list.contains(page_lines, "  " <> request_line)
           })

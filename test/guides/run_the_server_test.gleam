@@ -15,7 +15,6 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/output_file.{read, run_script}
 import gleam/dynamic/decode.{type Decoder, field, run, success}
-import gleam/erlang/atom.{create}
 import gleam/erlang/process.{
   type Down, Abnormal, ProcessDown, new_selector, select_specific_monitor,
   selector_receive,
@@ -75,7 +74,7 @@ pub fn tests() -> TestSuite {
         let monitor = process.monitor(runner)
         let selector =
           new_selector()
-          |> select_specific_monitor(monitor, panic_message)
+          |> select_specific_monitor(monitor, startup_message)
 
         // Act
         let message = selector_receive(selector, 5000)
@@ -87,7 +86,7 @@ pub fn tests() -> TestSuite {
         |> replace_error("The process did not stop")
         |> should
         |> be_equal(read("guide_run_the_server_port_in_use"))
-        |> or_fail_with("Expected the panic message of the output file")
+        |> or_fail_with("Expected the startup message of the output file")
       }),
     ]),
   ])
@@ -109,23 +108,18 @@ fn with_shown_date(printed: String) -> String {
   |> join("\n")
 }
 
-/// The message of the panic that stopped a process.
-fn panic_message(down: Down) -> String {
+/// The message of the startup failure that stopped a process.
+fn startup_message(down: Down) -> String {
   case down {
     ProcessDown(reason: Abnormal(reason), ..) ->
       run(reason, reason_decoder())
-      |> unwrap("No panic message in " <> inspect(reason))
+      |> unwrap("No startup message in " <> inspect(reason))
     other_down -> "The process stopped with " <> inspect(other_down)
   }
 }
 
-/// Decodes the exit reason of a panic: a tuple of the error map of Gleam
-/// and the stack trace.
+/// Decode the printed message from the structured startup failure.
 fn reason_decoder() -> Decoder(String) {
-  let error_decoder = {
-    use message <- field(create("message"), decode.string)
-    success(message)
-  }
-  use message <- field(0, error_decoder)
+  use message <- field(0, decode.string)
   success(message)
 }

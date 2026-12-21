@@ -1,16 +1,15 @@
 //// The streaming endpoints.
 ////
-//// `dream_mock_server/internal/routes` sends requests to these functions.
+//// `dream_mock_server/internal/http/routes` sends requests to these functions.
 //// Each streaming endpoint returns a `Stream` body that makes its chunks with
 //// fixed content and fixed delays, so a test of an HTTP client gets the same
 //// chunks in each run. The process that sends the response sleeps between the
 //// chunks.
 
-import dream_mock_server/compression.{
-  deflate_compress_chunks, gzip_compress_chunks,
-}
-import dream_mock_server/internal/message.{
-  type Request, type Response, Response, Stream, stream_response,
+import dream_mock_server/compression.{chunks_to_deflate, chunks_to_gzip}
+import dream_mock_server/internal/http/message.{
+  type Request, type Response, InterruptedStream, Response, Stream,
+  handle_stream_response,
 }
 import gleam/bit_array.{from_string}
 import gleam/erlang/process.{sleep}
@@ -31,12 +30,12 @@ import gleam/yielder.{from_list, map, range, to_list}
 /// ## Returns
 ///
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
-pub fn stream_fast(_request: Request) -> Response {
+pub fn handle_stream_fast(_request: Request) -> Response {
   let stream =
     range(1, 10)
     |> map(create_fast_chunk)
 
-  stream_response(200, stream, "text/plain")
+  handle_stream_response(200, stream, "text/plain")
 }
 
 /// Handles `GET /stream/slow`: streams 5 chunks, one each 2 seconds.
@@ -51,12 +50,12 @@ pub fn stream_fast(_request: Request) -> Response {
 /// ## Returns
 ///
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
-pub fn stream_slow(_request: Request) -> Response {
+pub fn handle_stream_slow(_request: Request) -> Response {
   let stream =
     range(1, 5)
     |> map(create_slow_chunk)
 
-  stream_response(200, stream, "text/plain")
+  handle_stream_response(200, stream, "text/plain")
 }
 
 /// Handles `GET /stream/burst`: streams 7 chunks with different delays.
@@ -72,7 +71,7 @@ pub fn stream_slow(_request: Request) -> Response {
 /// ## Returns
 ///
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
-pub fn stream_burst(_request: Request) -> Response {
+pub fn handle_stream_burst(_request: Request) -> Response {
   // Fixed pattern: 7 chunks with varying delays for deterministic testing
   let delays = [100, 500, 200, 400, 100, 300, 200]
 
@@ -81,7 +80,7 @@ pub fn stream_burst(_request: Request) -> Response {
     |> from_list
     |> map(create_burst_chunk)
 
-  stream_response(200, stream, "text/plain")
+  handle_stream_response(200, stream, "text/plain")
 }
 
 /// Handles `GET /stream/error`: streams 3 chunks with status 500.
@@ -96,21 +95,19 @@ pub fn stream_burst(_request: Request) -> Response {
 /// ## Returns
 ///
 /// Status 500 with `Content-Type: text/plain` and a `Stream` body.
-pub fn stream_error(_request: Request) -> Response {
+pub fn handle_stream_error(_request: Request) -> Response {
   let stream =
     range(1, 3)
     |> map(create_error_chunk)
 
   // Return 500 status with partial content to simulate mid-stream error
-  stream_response(500, stream, "text/plain")
+  handle_stream_response(500, stream, "text/plain")
 }
 
 /// Handles `GET /stream/drop`: streams 2 chunks, then closes the connection.
 ///
-/// The chunks are `Drop chunk 1\n` and `Drop chunk 2\n`, one each 50 ms. When
-/// the server reads the third chunk, the stream panics. The panic stops the
-/// process that handles the request, so the TCP connection closes before the
-/// stream ends. Use it to check that a client reports a connection that
+/// The chunks are `Drop chunk 1\n` and `Drop chunk 2\n`, one each 50 ms. The
+/// server aborts the chunked response before the terminating zero chunk. Use it to check that a client reports a connection that
 /// closes mid-stream.
 ///
 /// ## Parameters
@@ -119,23 +116,11 @@ pub fn stream_error(_request: Request) -> Response {
 ///
 /// ## Returns
 ///
-/// Status 200 with `Content-Type: text/plain` and a `Stream` body that
-/// panics after its second chunk.
-pub fn stream_drop(_request: Request) -> Response {
-  let stream =
-    range(1, 5)
-    |> map(fn(n) {
-      case n > 2 {
-        True -> panic as "intentional crash to drop connection"
-        False -> {
-          sleep(50)
-          let line = "Drop chunk " <> int.to_string(n) <> "\n"
-          from_string(line)
-        }
-      }
-    })
-
-  stream_response(200, stream, "text/plain")
+/// Status 200 with `Content-Type: text/plain` and a connection that
+/// closes immediately after the second chunk.
+pub fn handle_stream_drop(_request: Request) -> Response {
+  let chunks = range(1, 2) |> map(create_drop_chunk)
+  Response(200, [#("content-type", "text/plain")], InterruptedStream(chunks))
 }
 
 /// Handles `GET /stream/huge`: streams 100 chunks, one each 10 ms.
@@ -150,12 +135,12 @@ pub fn stream_drop(_request: Request) -> Response {
 /// ## Returns
 ///
 /// Status 200 with `Content-Type: text/plain` and a `Stream` body.
-pub fn stream_huge(_request: Request) -> Response {
+pub fn handle_stream_huge(_request: Request) -> Response {
   let stream =
     range(1, 100)
     |> map(create_huge_chunk)
 
-  stream_response(200, stream, "text/plain")
+  handle_stream_response(200, stream, "text/plain")
 }
 
 /// Handles `GET /stream/json`: streams 5 JSON objects, one on each line.
@@ -170,12 +155,12 @@ pub fn stream_huge(_request: Request) -> Response {
 /// ## Returns
 ///
 /// Status 200 with `Content-Type: application/json` and a `Stream` body.
-pub fn stream_json(_request: Request) -> Response {
+pub fn handle_stream_json(_request: Request) -> Response {
   let stream =
     range(1, 5)
     |> map(create_json_chunk)
 
-  stream_response(200, stream, "application/json")
+  handle_stream_response(200, stream, "application/json")
 }
 
 /// Handles `GET /stream/binary`: streams 256 chunks of binary data.
@@ -192,12 +177,12 @@ pub fn stream_json(_request: Request) -> Response {
 ///
 /// Status 200 with `Content-Type: application/octet-stream` and a `Stream`
 /// body.
-pub fn stream_binary(_request: Request) -> Response {
+pub fn handle_stream_binary(_request: Request) -> Response {
   let stream =
     range(0, 255)
     |> map(create_binary_chunk)
 
-  stream_response(200, stream, "application/octet-stream")
+  handle_stream_response(200, stream, "application/octet-stream")
 }
 
 /// Handles `GET /stream/gzip`: streams one gzip stream in chunks.
@@ -218,20 +203,17 @@ pub fn stream_binary(_request: Request) -> Response {
 /// ## See Also
 ///
 /// - `dream_mock_server/compression.gzip_compress_chunks`
-pub fn stream_gzip(_request: Request) -> Response {
+pub fn handle_stream_gzip(_request: Request) -> Response {
   let plain_chunks =
     range(1, 5)
-    |> map(fn(n) { from_string("Chunk " <> int.to_string(n) <> "\n") })
+    |> map(create_plain_chunk)
     |> to_list
 
-  let compressed_chunks = gzip_compress_chunks(plain_chunks)
+  let compressed_chunks = chunks_to_gzip(plain_chunks)
 
   let stream =
     from_list(compressed_chunks)
-    |> map(fn(chunk) {
-      sleep(50)
-      chunk
-    })
+    |> map(apply_delay)
 
   Response(
     status: 200,
@@ -260,20 +242,17 @@ pub fn stream_gzip(_request: Request) -> Response {
 /// ## See Also
 ///
 /// - `dream_mock_server/compression.deflate_compress_chunks`
-pub fn stream_deflate(_request: Request) -> Response {
+pub fn handle_stream_deflate(_request: Request) -> Response {
   let plain_chunks =
     range(1, 5)
-    |> map(fn(n) { from_string("Chunk " <> int.to_string(n) <> "\n") })
+    |> map(create_plain_chunk)
     |> to_list
 
-  let compressed_chunks = deflate_compress_chunks(plain_chunks)
+  let compressed_chunks = chunks_to_deflate(plain_chunks)
 
   let stream =
     from_list(compressed_chunks)
-    |> map(fn(chunk) {
-      sleep(50)
-      chunk
-    })
+    |> map(apply_delay)
 
   Response(
     status: 200,
@@ -299,13 +278,10 @@ pub fn stream_deflate(_request: Request) -> Response {
 ///
 /// Status 200 with the headers `Content-Type: text/plain` and
 /// `Content-Encoding: br`, and a `Stream` body.
-pub fn stream_unknown_encoding(_request: Request) -> Response {
+pub fn handle_stream_unknown_encoding(_request: Request) -> Response {
   let stream =
     range(1, 5)
-    |> map(fn(n) {
-      sleep(50)
-      from_string("Raw " <> int.to_string(n) <> "\n")
-    })
+    |> map(create_raw_chunk)
 
   Response(
     status: 200,
@@ -329,8 +305,8 @@ fn create_slow_chunk(n: Int) -> BitArray {
   from_string(line)
 }
 
-fn create_indexed_delay(delay: Int, idx: Int) -> #(Int, Int) {
-  #(idx + 1, delay)
+fn create_indexed_delay(delay: Int, index: Int) -> #(Int, Int) {
+  #(index + 1, delay)
 }
 
 fn create_burst_chunk(pair: #(Int, Int)) -> BitArray {
@@ -367,4 +343,23 @@ fn create_json_chunk(n: Int) -> BitArray {
 fn create_binary_chunk(n: Int) -> BitArray {
   sleep(10)
   <<n:8, n:8, n:8, n:8>>
+}
+
+fn create_drop_chunk(n: Int) -> BitArray {
+  sleep(50)
+  from_string("Drop chunk " <> int.to_string(n) <> "\n")
+}
+
+fn create_plain_chunk(n: Int) -> BitArray {
+  from_string("Chunk " <> int.to_string(n) <> "\n")
+}
+
+fn apply_delay(chunk: BitArray) -> BitArray {
+  sleep(50)
+  chunk
+}
+
+fn create_raw_chunk(n: Int) -> BitArray {
+  sleep(50)
+  from_string("Raw " <> int.to_string(n) <> "\n")
 }

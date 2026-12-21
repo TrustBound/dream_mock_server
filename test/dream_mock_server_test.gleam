@@ -2,17 +2,18 @@
 //// coverage of `src/`. The run fails when a test fails or when the
 //// coverage is below 100%.
 
+import behaviour/api_endpoints_test
+import behaviour/built_in_endpoints_test
+import behaviour/config_endpoint_test
+import behaviour/message_test
+import behaviour/mist_adapter_test
+import behaviour/path_test
+import behaviour/routes_test
+import behaviour/standalone_runner_test
+import behaviour/stream_endpoints_test
 import config_mode_test
 import dream_mock_server/compression_test
-import dream_mock_server/internal/api_endpoints_test
-import dream_mock_server/internal/built_in_endpoints_test
-import dream_mock_server/internal/config_endpoint_test
-import dream_mock_server/internal/message_test
-import dream_mock_server/internal/mist_adapter_test
-import dream_mock_server/internal/path_test
-import dream_mock_server/internal/routes_test
-import dream_mock_server/internal/standalone_runner_test
-import dream_mock_server/internal/stream_endpoints_test
+import dream_mock_server/server_test
 import dream_mock_server/views/api_view_test
 import dream_mock_server/views/index_view_test
 import dream_test/coverage.{json_path, minimum_percent, show_missing}
@@ -29,7 +30,6 @@ import guides/readers_tests_test.{
 }
 import guides/run_the_server_test
 import guides/stand_in_test
-import server_test
 import snippets/integration_testing
 import snippets_test
 import standalone_test

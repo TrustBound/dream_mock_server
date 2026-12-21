@@ -5,7 +5,7 @@
 This release adds a config-driven startup mode so test suites can define exact
 upstream responses without embedding provider-specific behavior in the mock.
 
-## Why this release exists
+## Key Highlights
 
 Proxy/adaptor tests often need deterministic upstream behavior:
 
@@ -17,7 +17,7 @@ Before this release, `dream_mock_server` mainly exposed built-in demo/testing
 endpoints. That was useful, but not expressive enough for endpoint-specific
 proxy assertions where tests must control payload shape and status codes.
 
-## What was added
+## What's New
 
 ### New startup API
 
@@ -47,7 +47,7 @@ used in this mode.
 - `server.start(port)` is unchanged and still serves existing built-in endpoints.
 - `start_with_config` is additive and backward-compatible.
 
-## How to use it
+## Documentation
 
 ### Start config mode <a href="https://github.com/TrustBound/dream_mock_server/blob/1.1.1/test/snippets/release_1_1_0_config_mode.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -77,7 +77,7 @@ pub fn start_chat_mock(
 }
 ```
 
-## Test coverage added
+## Testing
 
 Config mode includes dedicated tests for:
 
@@ -88,7 +88,7 @@ Config mode includes dedicated tests for:
 - no-match 404 behavior,
 - start/stop/restart lifecycle behavior.
 
-## Upgrade notes
+## Upgrading
 
 Update dependency constraints:
 
@@ -103,3 +103,7 @@ Then:
 gleam deps download
 ```
 
+
+## Community
+
+Report unexpected responses in the [issue tracker](https://github.com/TrustBound/dream_mock_server/issues) with the method, path and expected status.

@@ -14,11 +14,7 @@ deflate_compress(Data) when is_binary(Data) ->
 gzip_compress_chunks(DataList) when is_list(DataList) ->
     Z = zlib:open(),
     ok = zlib:deflateInit(Z, default, deflated, 31, 8, default),
-    Chunks = lists:map(
-        fun(Data) ->
-            Bin = ensure_binary(Data),
-            iolist_to_binary(zlib:deflate(Z, Bin, sync))
-        end, DataList),
+    Chunks = [compress_chunk(Z, Data) || Data <- DataList],
     Final = iolist_to_binary(zlib:deflate(Z, <<>>, finish)),
     zlib:deflateEnd(Z),
     zlib:close(Z),
@@ -29,15 +25,11 @@ gzip_compress_chunks(DataList) when is_list(DataList) ->
 deflate_compress_chunks(DataList) when is_list(DataList) ->
     Z = zlib:open(),
     ok = zlib:deflateInit(Z),
-    Chunks = lists:map(
-        fun(Data) ->
-            Bin = ensure_binary(Data),
-            iolist_to_binary(zlib:deflate(Z, Bin, sync))
-        end, DataList),
+    Chunks = [compress_chunk(Z, Data) || Data <- DataList],
     Final = iolist_to_binary(zlib:deflate(Z, <<>>, finish)),
     zlib:deflateEnd(Z),
     zlib:close(Z),
     Chunks ++ [Final].
 
-%% Gleam passes only bit arrays, so every item is a binary.
-ensure_binary(Bin) when is_binary(Bin) -> Bin.
+compress_chunk(Z, Data) when is_binary(Data) ->
+    iolist_to_binary(zlib:deflate(Z, Data, sync)).

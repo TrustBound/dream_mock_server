@@ -6,7 +6,9 @@ import gleam/dynamic/decode.{at, list}
 import gleam/http.{Post}
 import gleam/http/request.{set_body, set_header, set_method, to}
 import gleam/httpc.{send}
-import gleam/json.{object, parse, preprocessed_array, to_string}
+import gleam/json.{
+  type DecodeError, object, parse, preprocessed_array, to_string,
+}
 import gleam/result.{map_error, replace_error, try}
 import gleam/string.{inspect}
 
@@ -20,7 +22,9 @@ pub type ChatError {
   /// The API answered with another status that is not 200.
   ApiError(status: Int, body: String)
   /// The API answered 200, but the body is not the JSON this code expects.
-  BadReply(body: String)
+  BadReply(body: String, reason: DecodeError)
+  /// The API returned an empty list of choices.
+  NoChoices(body: String)
 }
 
 /// Sends one question to the chat completion API at `base_url` and returns
@@ -42,10 +46,14 @@ pub fn ask(
     send(http_request)
     |> map_error(fn(error) { RequestFailed(inspect(error)) }),
   )
-  case response.status {
-    200 -> first_answer(response.body)
+  get_answer(response.status, response.body)
+}
+
+fn get_answer(status: Int, body: String) -> Result(String, ChatError) {
+  case status {
+    200 -> first_answer(body)
     429 -> Error(RateLimited)
-    status -> Error(ApiError(status: status, body: response.body))
+    status -> Error(ApiError(status: status, body: body))
   }
 }
 
@@ -68,8 +76,12 @@ fn question_json(question: String) -> String {
 fn first_answer(body: String) -> Result(String, ChatError) {
   let answers_decoder =
     at(["choices"], list(at(["message", "content"], decode.string)))
-  case parse(body, answers_decoder) {
-    Ok([answer, ..]) -> Ok(answer)
-    Ok([]) | Error(_) -> Error(BadReply(body))
+  use answers <- try(
+    parse(body, answers_decoder)
+    |> map_error(fn(reason) { BadReply(body, reason) }),
+  )
+  case answers {
+    [answer, ..] -> Ok(answer)
+    [] -> Error(NoChoices(body))
   }
 }

@@ -5,6 +5,12 @@ All notable changes to `dream_mock_server` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - Unreleased
+
+- Rename the four compression functions. See the [migration table](releases/release-3.0.0.md#upgrading).
+- Close interrupted streams explicitly after the second chunk. Preserve the original OTP startup failure for supervisors.
+- Exercise HTTP routes and wire framing through the public server.
+
 ## [2.0.0] - 2026-11-24
 
 ### Changed

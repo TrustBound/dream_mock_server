@@ -64,22 +64,22 @@ Config mode gives each path your own status and body. [Read more](https://github
 
 ## A Quick Example
 
-### Run a test body against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/programmatic_mode.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/docs/guides/getting-started.md#run-a-test-body-against-the-mock-server-"><img align="right" alt="Guide: Getting started" title="Guide: Getting started" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Run a test body against the mock server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/programmatic_mode.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/docs/guides/getting-started.md#run-a-test-body-against-the-mock-server-"><img align="right" alt="Guide: Getting started" title="Guide: Getting started" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
-import gleam/int
-import gleam/otp/actor
+import dream_mock_server/server.{start, stop}
+import gleam/int.{to_string}
+import gleam/otp/actor.{type StartError}
 
 pub fn with_mock_server(
   port: Int,
   test_body: fn(String) -> outcome,
-) -> Result(outcome, actor.StartError) {
-  case server.start(port) {
+) -> Result(outcome, StartError) {
+  case start(port) {
     Ok(handle) -> {
       // Make HTTP requests to the base URL, http://localhost:<port>
-      let outcome = test_body("http://localhost:" <> int.to_string(port))
-      server.stop(handle)
+      let outcome = test_body("http://localhost:" <> to_string(port))
+      stop(handle)
       Ok(outcome)
     }
     Error(start_error) -> Error(start_error)

@@ -56,7 +56,7 @@ The examples use `curl`. Any HTTP client works.
 
 From the root of the clone:
 
-### Run the built-in server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/scripts/run-server-smoke.sh#L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the built-in server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/scripts/run-server-smoke.sh#L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 make run
@@ -68,7 +68,7 @@ make run
 
 In a second terminal, send some requests. The bodies don't end with a line break, so `-w '\n'` tells `curl` to print one after each body:
 
-### Send requests to the built-in server <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/scripts/try-the-built-in-server.sh#L9-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Send requests to the built-in server <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/scripts/try-the-built-in-server.sh#L9-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 curl -i -w '\n' http://localhost:3004/json
@@ -78,7 +78,7 @@ curl -w '\n' -X POST -d 'hello' http://localhost:3004/post
 
 The first one shows the status line, the headers and the body. The `date` header holds the time of your request, so yours differs. The second echoes the path and the query, and the third echoes the body with status 201:
 
-### What the requests print <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_run_the_server_built_in.txt#L1-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What the requests print <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_run_the_server_built_in.txt#L1-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 HTTP/1.1 200 OK
@@ -96,13 +96,13 @@ A path with no endpoint, such as `/nope`, gets status 404 with the body `Route n
 
 To see a stream arrive, turn off the output buffer of `curl` with `-N`:
 
-### Watch a stream arrive <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/scripts/try-the-built-in-server.sh#L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Watch a stream arrive <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/scripts/try-the-built-in-server.sh#L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 curl -N http://localhost:3004/stream/slow
 ```
 
-### What the stream prints <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_run_the_server_built_in.txt#L10-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What the stream prints <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_run_the_server_built_in.txt#L10-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Chunk 1
@@ -120,40 +120,38 @@ The lines appear one at a time, 2 seconds apart. `/stream/fast` does the same wi
 
 Your app is easier to work on when the API it calls answers fast, the same way each time, and without a key. If you already have stand-in routes for your tests, as in [Stand in for a third-party API](https://github.com/TrustBound/dream_mock_server/blob/main/docs/guides/stand-in-for-an-api.md), run them as a program too. This module starts a stand-in with the chat routes of that guide on port 4010, and keeps it running. The start is in its own function, `start`, so a test can call it too:
 
-### Run an API stand-in until you stop it <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_run_dev_stand_in.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run an API stand-in until you stop it <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_run_dev_stand_in.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
-import gleam/erlang/process
-import gleam/io
-import gleam/otp/actor
-import gleam/string
-import snippets/guide_stand_in_routes
+import dream_mock_server/server.{type ServerHandle, start_with_config}
+import gleam/erlang/process.{sleep_forever}
+import gleam/io.{println, println_error}
+import gleam/otp/actor.{type StartError}
+import gleam/string.{inspect}
+import snippets/guide_stand_in_routes.{chat_routes}
 
 /// Starts the chat API stand-in on http://localhost:4010. Returns when the
 /// stand-in answers requests.
-pub fn start() -> Result(server.ServerHandle, actor.StartError) {
-  server.start_with_config(4010, guide_stand_in_routes.chat_routes())
+pub fn start() -> Result(ServerHandle, StartError) {
+  start_with_config(4010, chat_routes())
 }
 
 /// Runs the chat API stand-in until you stop it.
 pub fn main() -> Nil {
   case start() {
     Ok(_handle) -> {
-      io.println("Chat API stand-in on http://localhost:4010")
-      process.sleep_forever()
+      println("Chat API stand-in on http://localhost:4010")
+      sleep_forever()
     }
     Error(start_error) ->
-      io.println_error(
-        "Cannot start the stand-in: " <> string.inspect(start_error),
-      )
+      println_error("Cannot start the stand-in: " <> inspect(start_error))
   }
 }
 ```
 
 Put the module in your project's `test/` directory, for example as `test/dev_chat_api.gleam`. Code in `test/` can use dev dependencies, and it never ships with your package. Then run it by its module name:
 
-### Run the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/scripts/run-server-smoke.sh#L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/scripts/run-server-smoke.sh#L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m dev_chat_api
@@ -167,7 +165,7 @@ Here's what it does:
 
 Now point your app's configuration at `http://localhost:4010` and run it. Or try the stand-in by hand:
 
-### Send a request to the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/scripts/try-the-stand-in.sh#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Send a request to the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/scripts/try-the-stand-in.sh#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 curl -w '\n' -X POST http://localhost:4010/v1/chat/completions
@@ -175,7 +173,7 @@ curl -w '\n' -X POST http://localhost:4010/v1/chat/completions
 
 It answers status 200 with the body of the route, which holds `Hello from the stand-in.`:
 
-### What the stand-in answers <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_run_the_server_stand_in.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What the stand-in answers <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_run_the_server_stand_in.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 {"id":"chatcmpl-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hello from the stand-in."},"finish_reason":"stop"}]}
@@ -187,16 +185,16 @@ A GET to the same path gets `404` with `Not found`, because the route only match
 
 To get the server of `make run` from Gleam, for example in a script that runs a demo, call `standalone.main` in a new process:
 
-### Run the server in a new process <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/standalone_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the server in a new process <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/standalone_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/erlang/process
-import standalone
+import gleam/erlang/process.{type Pid, spawn_unlinked}
+import standalone.{main}
 
 /// Runs the mock server on port 3004 in a new process. Kill the process to
 /// stop the server.
-pub fn start_in_background() -> process.Pid {
-  process.spawn_unlinked(standalone.main)
+pub fn start_in_background() -> Pid {
+  spawn_unlinked(main)
 }
 ```
 
@@ -206,30 +204,30 @@ For anything other than port 3004, call `server.start(port)` and keep the proces
 
 ## When the port is in use
 
-Only one program can listen on a port. When another program already uses port 3004, `make run` stops with a panic, and the message names the port:
+Only one program can listen on a port. When another program already uses port 3004, `make run` reports a startup failure and exits, and the message names the port:
 
-### The message of a port in use <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/outputs/guide_run_the_server_port_in_use.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The message of a port in use <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/outputs/guide_run_the_server_port_in_use.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-The mock server cannot start on port 3004: InitFailed("Port 3004 already in use on localhost. Stop the process using that port or choose a different one.")
+The mock server cannot start on port 3004. Check that the port is available.
 ```
 
 Often the other program is an earlier `make run` that's still running in another terminal. To find it, run `lsof -nP -iTCP:3004 -sTCP:LISTEN`, which shows the process that listens on the port.
 
-The stand-in from Step 3 reports the same error with `Cannot start the stand-in:` and returns, instead of a panic.
+The stand-in from Step 3 reports the same error with `Cannot start the stand-in:` and returns.
 
 ## Test your code
 
 A program that runs forever still needs a test, so you know it starts and serves the right routes. Don't test it by running `main` in another process and sending requests until one works. Until `start` returns, the server isn't ready, and a request in that time can get a closed connection, not a refused one. `gleam_httpc` raises an exception on a closed connection, so such a test crashes now and then. Test `start` instead. It returns when the stand-in answers, so the test sends one request and needs no wait:
 
-### Test the program that runs the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/guide_run_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test the program that runs the stand-in <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/guide_run_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_mock_server/server
+import dream_mock_server/server.{stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import snippets/guide_run_dev_stand_in
+import snippets/guide_run_dev_stand_in.{start}
 import snippets/guide_stand_in_ask.{ask}
 
 pub fn tests() -> TestSuite {
@@ -237,11 +235,11 @@ pub fn tests() -> TestSuite {
     it("answers on port 4010", fn() {
       // Arrange
       // start returns when the stand-in answers, so no wait is needed
-      let assert Ok(stand_in) = guide_run_dev_stand_in.start()
+      let assert Ok(stand_in) = start()
 
       // Act
       let answer = ask("http://localhost:4010", "test-key", "Say hello")
-      server.stop(stand_in)
+      stop(stand_in)
 
       // Assert
       answer

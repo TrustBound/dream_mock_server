@@ -1,13 +1,9 @@
-import dream_mock_server/internal/stream_endpoints.{
-  stream_binary, stream_burst, stream_deflate, stream_drop, stream_error,
-  stream_fast, stream_gzip, stream_huge, stream_json, stream_slow,
-  stream_unknown_encoding,
-}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/request.{create_request}
 import fixtures/stream_chunks.{binary_chunks, huge_chunks}
+import fixtures/wire.{fetch, fetch_headers}
 import fixtures/zlib.{gunzip, uncompress}
 import gleam/http.{Get}
 import matchers/concatenate_chunks.{concatenate_chunks}
@@ -16,7 +12,7 @@ import matchers/read_stream_chunks.{read_stream_chunks}
 import matchers/take_stream_chunks.{take_stream_chunks}
 
 pub fn tests() -> TestSuite {
-  describe("dream_mock_server/internal/stream_endpoints", [
+  describe("Chunked HTTP responses", [
     stream_fast_tests(),
     stream_slow_tests(),
     stream_burst_tests(),
@@ -32,13 +28,13 @@ pub fn tests() -> TestSuite {
 }
 
 fn stream_fast_tests() {
-  group("stream_fast", [
+  group("GET /stream/fast", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/fast")
 
       // Act
-      let response = stream_fast(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -51,7 +47,7 @@ fn stream_fast_tests() {
       let request = create_request(Get, "/stream/fast")
 
       // Act
-      let response = stream_fast(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -75,13 +71,13 @@ fn stream_fast_tests() {
 }
 
 fn stream_slow_tests() {
-  group("stream_slow", [
+  group("GET /stream/slow", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/slow")
 
       // Act
-      let response = stream_slow(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -94,7 +90,7 @@ fn stream_slow_tests() {
       let request = create_request(Get, "/stream/slow")
 
       // Act
-      let response = stream_slow(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -113,13 +109,13 @@ fn stream_slow_tests() {
 }
 
 fn stream_burst_tests() {
-  group("stream_burst", [
+  group("GET /stream/burst", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/burst")
 
       // Act
-      let response = stream_burst(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -132,7 +128,7 @@ fn stream_burst_tests() {
       let request = create_request(Get, "/stream/burst")
 
       // Act
-      let response = stream_burst(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -153,13 +149,13 @@ fn stream_burst_tests() {
 }
 
 fn stream_error_tests() {
-  group("stream_error", [
+  group("GET /stream/error", [
     it("returns 500 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/error")
 
       // Act
-      let response = stream_error(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -172,7 +168,7 @@ fn stream_error_tests() {
       let request = create_request(Get, "/stream/error")
 
       // Act
-      let response = stream_error(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -189,13 +185,13 @@ fn stream_error_tests() {
 }
 
 fn stream_drop_tests() {
-  group("stream_drop", [
+  group("GET /stream/drop", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/drop")
 
       // Act
-      let response = stream_drop(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -208,7 +204,7 @@ fn stream_drop_tests() {
       let request = create_request(Get, "/stream/drop")
 
       // Act
-      let response = stream_drop(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -221,13 +217,13 @@ fn stream_drop_tests() {
 }
 
 fn stream_huge_tests() {
-  group("stream_huge", [
+  group("GET /stream/huge", [
     it("returns 200 with Content-Type text/plain", fn() {
       // Arrange
       let request = create_request(Get, "/stream/huge")
 
       // Act
-      let response = stream_huge(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -240,7 +236,7 @@ fn stream_huge_tests() {
       let request = create_request(Get, "/stream/huge")
 
       // Act
-      let response = stream_huge(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -253,13 +249,13 @@ fn stream_huge_tests() {
 }
 
 fn stream_json_tests() {
-  group("stream_json", [
+  group("GET /stream/json", [
     it("returns 200 with Content-Type application/json", fn() {
       // Arrange
       let request = create_request(Get, "/stream/json")
 
       // Act
-      let response = stream_json(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -272,7 +268,7 @@ fn stream_json_tests() {
       let request = create_request(Get, "/stream/json")
 
       // Act
-      let response = stream_json(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -301,13 +297,13 @@ fn stream_json_tests() {
 }
 
 fn stream_binary_tests() {
-  group("stream_binary", [
+  group("GET /stream/binary", [
     it("returns 200 with Content-Type application/octet-stream", fn() {
       // Arrange
       let request = create_request(Get, "/stream/binary")
 
       // Act
-      let response = stream_binary(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -320,7 +316,7 @@ fn stream_binary_tests() {
       let request = create_request(Get, "/stream/binary")
 
       // Act
-      let response = stream_binary(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -333,13 +329,13 @@ fn stream_binary_tests() {
 }
 
 fn stream_gzip_tests() {
-  group("stream_gzip", [
+  group("GET /stream/gzip", [
     it("returns 200 with Content-Encoding gzip", fn() {
       // Arrange
       let request = create_request(Get, "/stream/gzip")
 
       // Act
-      let response = stream_gzip(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -357,7 +353,7 @@ fn stream_gzip_tests() {
       let request = create_request(Get, "/stream/gzip")
 
       // Act
-      let response = stream_gzip(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -372,13 +368,13 @@ fn stream_gzip_tests() {
 }
 
 fn stream_deflate_tests() {
-  group("stream_deflate", [
+  group("GET /stream/deflate", [
     it("returns 200 with Content-Encoding deflate", fn() {
       // Arrange
       let request = create_request(Get, "/stream/deflate")
 
       // Act
-      let response = stream_deflate(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -396,7 +392,7 @@ fn stream_deflate_tests() {
       let request = create_request(Get, "/stream/deflate")
 
       // Act
-      let response = stream_deflate(request)
+      let response = fetch(request)
 
       // Assert
       response
@@ -411,13 +407,13 @@ fn stream_deflate_tests() {
 }
 
 fn stream_unknown_encoding_tests() {
-  group("stream_unknown_encoding", [
+  group("GET /stream/unknown-encoding", [
     it("returns 200 with Content-Encoding br", fn() {
       // Arrange
       let request = create_request(Get, "/stream/unknown-encoding")
 
       // Act
-      let response = stream_unknown_encoding(request)
+      let response = fetch_headers(request)
 
       // Assert
       #(response.status, response.headers)
@@ -432,7 +428,7 @@ fn stream_unknown_encoding_tests() {
       let request = create_request(Get, "/stream/unknown-encoding")
 
       // Act
-      let response = stream_unknown_encoding(request)
+      let response = fetch(request)
 
       // Assert
       response

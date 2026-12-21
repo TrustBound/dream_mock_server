@@ -51,7 +51,7 @@ fn describe_error(error: HttpError) -> FetchError {
 }
 
 fn check_status(response: Response(BitArray)) -> Result(BitArray, FetchError) {
-  case response.status >= 200 && response.status < 300 {
+  case is_success(response.status) {
     True -> Ok(response.body)
     False -> Error(Refused(status: response.status, body: response.body))
   }
@@ -65,4 +65,8 @@ fn check_encoding(
     Error(Nil) | Ok("identity") -> Ok(body)
     Ok(encoding) -> Error(UnsupportedEncoding(encoding))
   }
+}
+
+fn is_success(status: Int) -> Bool {
+  status >= 200 && status < 300
 }

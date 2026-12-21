@@ -16,18 +16,18 @@
 ///
 /// ## Example
 ///
-/// ### Compress a body with gzip <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/compression_gzip.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Compress a body with gzip <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/compression_gzip.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_mock_server/compression
+/// import dream_mock_server/compression.{bytes_to_gzip}
 ///
 /// /// The text `Hello, World!` as one gzip body.
 /// pub fn gzip_body() -> BitArray {
-///   compression.gzip_compress(<<"Hello, World!":utf8>>)
+///   bytes_to_gzip(<<"Hello, World!":utf8>>)
 /// }
 /// ```
 @external(erlang, "compression_ffi", "gzip_compress")
-pub fn gzip_compress(data: BitArray) -> BitArray
+pub fn bytes_to_gzip(data: BitArray) -> BitArray
 
 /// Compresses data with deflate in the zlib format, in one piece.
 ///
@@ -41,18 +41,18 @@ pub fn gzip_compress(data: BitArray) -> BitArray
 ///
 /// ## Example
 ///
-/// ### Compress a body with deflate <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/compression_deflate.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Compress a body with deflate <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/compression_deflate.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_mock_server/compression
+/// import dream_mock_server/compression.{bytes_to_deflate}
 ///
 /// /// The text `Hello, World!` as one deflate body in the zlib format.
 /// pub fn deflate_body() -> BitArray {
-///   compression.deflate_compress(<<"Hello, World!":utf8>>)
+///   bytes_to_deflate(<<"Hello, World!":utf8>>)
 /// }
 /// ```
 @external(erlang, "compression_ffi", "deflate_compress")
-pub fn deflate_compress(data: BitArray) -> BitArray
+pub fn bytes_to_deflate(data: BitArray) -> BitArray
 
 /// Compresses a list of chunks as one gzip stream.
 ///
@@ -70,19 +70,19 @@ pub fn deflate_compress(data: BitArray) -> BitArray
 ///
 /// ## Example
 ///
-/// ### Compress two chunks as one gzip stream <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/compression_gzip_chunks.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Compress two chunks as one gzip stream <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/compression_gzip_chunks.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_mock_server/compression
+/// import dream_mock_server/compression.{chunks_to_gzip}
 ///
 /// /// Two text chunks as one gzip stream: three compressed chunks, one for each
 /// /// text chunk and one that ends the stream.
 /// pub fn gzip_stream_chunks() -> List(BitArray) {
-///   compression.gzip_compress_chunks([<<"Chunk 1\n":utf8>>, <<"Chunk 2\n":utf8>>])
+///   chunks_to_gzip([<<"Chunk 1\n":utf8>>, <<"Chunk 2\n":utf8>>])
 /// }
 /// ```
 @external(erlang, "compression_ffi", "gzip_compress_chunks")
-pub fn gzip_compress_chunks(chunks: List(BitArray)) -> List(BitArray)
+pub fn chunks_to_gzip(chunks: List(BitArray)) -> List(BitArray)
 
 /// Compresses a list of chunks as one deflate stream in the zlib format.
 ///
@@ -100,19 +100,19 @@ pub fn gzip_compress_chunks(chunks: List(BitArray)) -> List(BitArray)
 ///
 /// ## Example
 ///
-/// ### Compress two chunks as one deflate stream <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/compression_deflate_chunks.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Compress two chunks as one deflate stream <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/compression_deflate_chunks.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_mock_server/compression
+/// import dream_mock_server/compression.{chunks_to_deflate}
 ///
 /// /// Two text chunks as one deflate stream: three compressed chunks, one for
 /// /// each text chunk and one that ends the stream.
 /// pub fn deflate_stream_chunks() -> List(BitArray) {
-///   compression.deflate_compress_chunks([
+///   chunks_to_deflate([
 ///     <<"Chunk 1\n":utf8>>,
 ///     <<"Chunk 2\n":utf8>>,
 ///   ])
 /// }
 /// ```
 @external(erlang, "compression_ffi", "deflate_compress_chunks")
-pub fn deflate_compress_chunks(chunks: List(BitArray)) -> List(BitArray)
+pub fn chunks_to_deflate(chunks: List(BitArray)) -> List(BitArray)

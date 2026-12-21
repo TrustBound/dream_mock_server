@@ -1,5 +1,5 @@
 import dream_mock_server/compression.{
-  deflate_compress, deflate_compress_chunks, gzip_compress, gzip_compress_chunks,
+  bytes_to_deflate, bytes_to_gzip, chunks_to_deflate, chunks_to_gzip,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -10,10 +10,10 @@ import gleam/list.{length}
 
 pub fn tests() -> TestSuite {
   describe("dream_mock_server/compression", [
-    group("gzip_compress", [
+    group("bytes_to_gzip", [
       it("returns gzip data that gunzips to the input", fn() {
         // Act
-        let compressed = gzip_compress(<<"Hello, World!":utf8>>)
+        let compressed = bytes_to_gzip(<<"Hello, World!":utf8>>)
 
         // Assert
         gunzip(compressed)
@@ -22,10 +22,10 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the input after gunzip")
       }),
     ]),
-    group("deflate_compress", [
+    group("bytes_to_deflate", [
       it("returns zlib data that inflates to the input", fn() {
         // Act
-        let compressed = deflate_compress(<<"Hello, World!":utf8>>)
+        let compressed = bytes_to_deflate(<<"Hello, World!":utf8>>)
 
         // Assert
         uncompress(compressed)
@@ -34,10 +34,10 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the input after inflate")
       }),
     ]),
-    group("gzip_compress_chunks", [
+    group("chunks_to_gzip", [
       it("returns one chunk per input and one final chunk", fn() {
         // Act
-        let chunks = gzip_compress_chunks([<<"a":utf8>>, <<"b":utf8>>])
+        let chunks = chunks_to_gzip([<<"a":utf8>>, <<"b":utf8>>])
 
         // Assert
         length(chunks)
@@ -47,7 +47,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns chunks that together gunzip to the joined input", fn() {
         // Act
-        let chunks = gzip_compress_chunks([<<"a":utf8>>, <<"b":utf8>>])
+        let chunks = chunks_to_gzip([<<"a":utf8>>, <<"b":utf8>>])
 
         // Assert
         gunzip(concat(chunks))
@@ -56,10 +56,10 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected ab after gunzip")
       }),
     ]),
-    group("deflate_compress_chunks", [
+    group("chunks_to_deflate", [
       it("returns one chunk per input and one final chunk", fn() {
         // Act
-        let chunks = deflate_compress_chunks([<<"a":utf8>>, <<"b":utf8>>])
+        let chunks = chunks_to_deflate([<<"a":utf8>>, <<"b":utf8>>])
 
         // Assert
         length(chunks)
@@ -69,7 +69,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns chunks that together inflate to the joined input", fn() {
         // Act
-        let chunks = deflate_compress_chunks([<<"a":utf8>>, <<"b":utf8>>])
+        let chunks = chunks_to_deflate([<<"a":utf8>>, <<"b":utf8>>])
 
         // Assert
         uncompress(concat(chunks))

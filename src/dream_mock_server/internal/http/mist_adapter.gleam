@@ -1,24 +1,27 @@
 //// Connects the core of the mock server to `dream_http_server`.
 ////
-//// `handler` gives the request function that `mist.new` takes. For each
+//// `handle_request` is the request function that `mist.new` takes. For each
 //// request it builds the `RequestHead`, asks
-//// `dream_mock_server/internal/routes.answer` for the response, and converts
+//// `dream_mock_server/internal/http/routes.answer` for the response, and converts
 //// that response for mist. It sends a `Bytes` body in one piece, and a
 //// `Stream` body as a chunked response.
 
-import dream_mock_server/internal/message.{
-  type RequestHead, type Response, Bytes, RequestHead, Stream,
+import dream_mock_server/internal/http/message.{
+  type RequestHead, type Response, Bytes, InterruptedStream, RequestHead, Stream,
 }
-import dream_mock_server/internal/routes.{type Mode, answer, max_body_size}
+import dream_mock_server/internal/http/routes.{
+  type Mode, answer, bad_request_response, max_body_size,
+}
 import gleam/bytes_tree.{from_bit_array}
 import gleam/erlang/process.{type Subject, new_subject, receive, send}
 import gleam/http/request.{type Request as HttpRequest}
 import gleam/http/response.{type Response as HttpResponse}
-import gleam/result.{map, replace_error, unwrap}
+import gleam/result.{map, map_error, unwrap}
 import gleam/yielder.{type Yielder, Done, Next, step}
 import mist.{
-  type ChunkNext, type Connection, type ResponseData, chunk_continue, chunk_stop,
-  chunked,
+  type ChunkNext, type Connection, type ReadError, type ResponseData, ExcessBody,
+  MalformedBody, chunk_continue, chunk_stop, chunk_stop_abnormal, chunked,
+  read_body,
 }
 
 /// The time to wait for the chunk process of a streamed response to start.
@@ -28,29 +31,28 @@ type DrainMessage {
   DrainNext
 }
 
-type DrainState {
-  DrainState(remaining: Yielder(BitArray), subject: Subject(DrainMessage))
+type Ending {
+  Complete
+  Interrupt
 }
 
-/// Creates the request function for `mist.new`.
-///
-/// ## Parameters
-///
-/// - `mode`: The endpoints of the server.
-///
-/// ## Returns
-///
-/// A function that answers each request with `routes.answer`. It reads the
-/// request body, at most `routes.max_body_size` bytes, only when an endpoint
-/// matches.
-pub fn handler(
+type DrainState {
+  DrainState(
+    remaining: Yielder(BitArray),
+    subject: Subject(DrainMessage),
+    ending: Ending,
+  )
+}
+
+/// Answers a request for the active mode. Read a body only after matching
+/// the route, enforcing the configured limit on matching requests.
+pub fn handle_request(
   mode: Mode,
-) -> fn(HttpRequest(Connection)) -> HttpResponse(ResponseData) {
-  fn(http_request: HttpRequest(Connection)) {
-    let core_response =
-      answer(mode, request_head(http_request), fn() { read_body(http_request) })
-    to_mist_response(http_request, core_response)
-  }
+  http_request: HttpRequest(Connection),
+) -> HttpResponse(ResponseData) {
+  let core_response =
+    answer(mode, request_head(http_request), fn() { get_body(http_request) })
+  to_mist_response(http_request, core_response)
 }
 
 fn request_head(http_request: HttpRequest(Connection)) -> RequestHead {
@@ -62,12 +64,20 @@ fn request_head(http_request: HttpRequest(Connection)) -> RequestHead {
   )
 }
 
-fn read_body(http_request: HttpRequest(Connection)) -> Result(BitArray, Nil) {
-  // Every read error gets the same 400 response, so the kind of error is
-  // not needed.
-  mist.read_body(http_request, max_body_limit: max_body_size)
-  |> map(fn(request_with_body) { request_with_body.body })
-  |> replace_error(Nil)
+fn get_body(
+  http_request: HttpRequest(Connection),
+) -> Result(BitArray, Response) {
+  read_body(http_request, max_body_limit: max_body_size)
+  |> map(get_bytes)
+  |> map_error(read_error_to_response)
+}
+
+/// Both failures produce an empty HTTP 400. An added transport error
+/// requires an explicit decision here before it can reach a client.
+fn read_error_to_response(reason: ReadError) -> Response {
+  case reason {
+    ExcessBody | MalformedBody -> bad_request_response()
+  }
 }
 
 fn to_mist_response(
@@ -81,7 +91,10 @@ fn to_mist_response(
         headers: core_response.headers,
         body: mist.Bytes(from_bit_array(bytes)),
       )
-    Stream(chunks) -> stream_response(http_request, core_response, chunks)
+    Stream(chunks) ->
+      stream_response(http_request, core_response, chunks, Complete)
+    InterruptedStream(chunks) ->
+      stream_response(http_request, core_response, chunks, Interrupt)
   }
 }
 
@@ -97,6 +110,7 @@ fn stream_response(
   http_request: HttpRequest(Connection),
   core_response: Response,
   chunks: Yielder(BitArray),
+  ending: Ending,
 ) -> HttpResponse(ResponseData) {
   let head =
     response.Response(
@@ -109,10 +123,7 @@ fn stream_response(
     chunked(
       request: http_request,
       response: head,
-      init: fn(subject) {
-        send(subject_reply, subject)
-        DrainState(remaining: chunks, subject: subject)
-      },
+      init: init_stream(subject_reply, chunks, ending, _),
       loop: drain_loop,
     )
   start_draining(subject_reply)
@@ -134,7 +145,7 @@ fn drain_loop(
 ) -> ChunkNext(DrainState) {
   case step(state.remaining) {
     Next(chunk, rest) -> send_chunk(state, chunk, rest, connection)
-    Done -> chunk_stop()
+    Done -> stop_stream(state.ending)
   }
 }
 
@@ -146,9 +157,37 @@ fn send_chunk(
 ) -> ChunkNext(DrainState) {
   // When the client has closed the connection, the stream stops.
   mist.send_chunk(connection, chunk)
-  |> map(fn(_sent) {
-    send(state.subject, DrainNext)
-    chunk_continue(DrainState(remaining: rest, subject: state.subject))
-  })
+  |> map(handle_sent(_, state, rest))
   |> unwrap(chunk_stop())
+}
+
+fn handle_sent(
+  _sent: Nil,
+  state: DrainState,
+  rest: Yielder(BitArray),
+) -> ChunkNext(DrainState) {
+  send(state.subject, DrainNext)
+  chunk_continue(DrainState(..state, remaining: rest))
+}
+
+fn init_stream(
+  reply: Subject(Subject(DrainMessage)),
+  chunks: Yielder(BitArray),
+  ending: Ending,
+  subject: Subject(DrainMessage),
+) -> DrainState {
+  send(reply, subject)
+  DrainState(chunks, subject, ending)
+}
+
+fn stop_stream(ending: Ending) -> ChunkNext(DrainState) {
+  case ending {
+    Complete -> chunk_stop()
+    Interrupt ->
+      chunk_stop_abnormal("Simulated upstream disconnect after two chunks")
+  }
+}
+
+fn get_bytes(request: HttpRequest(BitArray)) -> BitArray {
+  request.body
 }

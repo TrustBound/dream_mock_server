@@ -6,6 +6,7 @@ import dream_mock_server/server.{start_with_config, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import gleam/json.{UnexpectedByte}
 import snippets/guide_stand_in_ask.{BadReply, RateLimited, ask}
 import snippets/guide_stand_in_routes.{
   broken_routes, chat_routes, rate_limited_routes,
@@ -52,7 +53,9 @@ pub fn tests() -> TestSuite {
       // Assert
       answer
       |> should
-      |> be_equal(Error(BadReply("upstream connect error")))
+      |> be_equal(
+        Error(BadReply("upstream connect error", UnexpectedByte("0x75"))),
+      )
       |> or_fail_with("Expected the body to be reported")
     }),
   ])

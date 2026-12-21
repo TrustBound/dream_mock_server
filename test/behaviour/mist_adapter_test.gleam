@@ -9,8 +9,28 @@ import fixtures/http.{raw_answer, raw_status_line}
 import fixtures/port
 
 pub fn tests() -> TestSuite {
-  describe("dream_mock_server/internal/mist_adapter", [
+  describe("Request framing", [
     group("handler", [
+      it(
+        "rejects an absolute redirect request with no Host before routing",
+        fn() {
+          // Arrange
+          let port = port.free_port()
+          let assert Ok(handle) = start(port)
+          let request =
+            "GET /redirect/absolute HTTP/1.1\r\nconnection: close\r\n\r\n"
+
+          // Act
+          let status = raw_status_line(port, request)
+          stop(handle)
+
+          // Assert
+          status
+          |> should
+          |> be_equal(Ok("HTTP/1.1 400 Bad Request"))
+          |> or_fail_with("Expected HTTP 400 for a missing Host")
+        },
+      ),
       it("answers 400 when the body is larger than 10 MB", fn() {
         // Arrange
         let port = port.free_port()

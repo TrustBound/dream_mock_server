@@ -1,7 +1,7 @@
 //// Formats the info page of `GET /`.
 
-import dream_mock_server/internal/built_in_endpoints.{
-  type BuiltInEndpoint, type Group, group_title, request_line, table,
+import dream_mock_server/internal/endpoints/built_in_endpoints.{
+  type BuiltInEndpoint, type Group, format_request_line, get_group_title, table,
 }
 import gleam/list.{fold, reverse}
 import gleam/option.{type Option, None, Some}
@@ -18,15 +18,15 @@ import gleam/string.{join}
 ///
 /// ## Example
 ///
-/// ### Format the info page <a href="https://github.com/TrustBound/dream_mock_server/blob/2.0.0/test/snippets/index_page.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Format the info page <a href="https://github.com/TrustBound/dream_mock_server/blob/3.0.0/test/snippets/index_page.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_mock_server/views/index_view
+/// import dream_mock_server/views/index_view.{format_index}
 ///
 /// /// The info page of `GET /`. The first line is
 /// /// `Mock Server - Testing & Demo Endpoints`.
 /// pub fn index_page() -> String {
-///   index_view.format_index()
+///   format_index()
 /// }
 /// ```
 pub fn format_index() -> String {
@@ -51,12 +51,12 @@ fn add_endpoint_lines(
   let #(last_group, lines) = state
   let lines_with_heading = case last_group == Some(endpoint.group) {
     True -> lines
-    False -> ["", group_title(endpoint.group) <> ":", ..lines]
+    False -> ["", get_group_title(endpoint.group) <> ":", ..lines]
   }
   let endpoint_lines = [
     "",
     "    " <> endpoint.description,
-    "  " <> request_line(endpoint),
+    "  " <> format_request_line(endpoint),
     ..lines_with_heading
   ]
   #(Some(endpoint.group), endpoint_lines)
