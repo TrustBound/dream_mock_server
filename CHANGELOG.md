@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0] - Unreleased
 
+### Changed
+
+- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
+
 - Align the requirements with the [Rangefinder results](COMPATIBILITY.md). The tested minimums rise for `gleam_erlang`, `gleam_http`, `gleam_json` and `gleam_otp`. Earlier versions of `gleam_yielder` and the development dependency `gun` also passed. The checker dependencies accept 1.x and remain locked to 1.0.0.
 - Start a TLS listener with `server.start_with_tls` and negotiate HTTP/2 on localhost.
 - Rename the four compression functions. See the [migration table](releases/release-3.0.0.md#upgrading).
