@@ -15,10 +15,10 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/http.{Exchange, ServerClosed, StillOpen, raw_exchange}
 import fixtures/port
+import gleam/bit_array.{byte_size, from_string}
 import gleam/http.{Post} as _
 import gleam/int.{to_string}
 import gleam/option.{Some}
-import gleam/string.{byte_size}
 
 /// The request that the body bytes of each test spell out.
 const smuggled_request = "GET /text HTTP/1.1\r\nhost: localhost\r\n\r\n"
@@ -250,6 +250,6 @@ fn head_with_length(method: String, path: String) -> String {
   <> " "
   <> path
   <> " HTTP/1.1\r\nhost: localhost\r\ncontent-length: "
-  <> to_string(byte_size(smuggled_request))
+  <> to_string(byte_size(from_string(smuggled_request)))
   <> "\r\n\r\n"
 }
