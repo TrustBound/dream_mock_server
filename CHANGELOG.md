@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use the UTF-8 byte length of the test request without calling the deprecated string size function.
 - Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
 
 - Align the requirements with the [Rangefinder results](COMPATIBILITY.md). The tested minimums rise for `gleam_erlang`, `gleam_http`, `gleam_json` and `gleam_otp`. Earlier versions of `gleam_yielder` and the development dependency `gun` also passed. The checker dependencies accept 1.x and remain locked to 1.0.0.
